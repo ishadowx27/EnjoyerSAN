@@ -1,0 +1,106 @@
+name: Release
+# Publishes a GitHub release (notes from CHANGELOG.md + APK) whenever master carries a version
+# (APP_VERSION_NAME in gradle.properties) that has no release yet.
+on:
+  push:
+    branches:
+      - 'master'
+  workflow_dispatch:
+
+jobs:
+  release-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find version
+        id: version
+        run: |
+          tag=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK 21
+        if: steps.version.outputs.new == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        if: steps.version.outputs.new == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      # Releases are signed with the private key stored in the repo's secrets,
+      # so Android sees the same developer on every update. Without it, nothing is published.
+      - name: Load signing key
+        if: steps.version.outputs.new == 'true'
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ]; then
+            echo "::error::Signing key missing: add SIGNING_KEYSTORE_BASE64 and SIGNING_STORE_PASSWORD in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/enjoyer-release.p12"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/enjoyer-release.p12" >> "$GITHUB_ENV"
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+
+      - name: Build
+        if: steps.version.outputs.new == 'true'
+        run: |
+          chmod +x ./gradlew
+          # Hidden build number that always goes up, so updates install.
+          export APP_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          ./gradlew assembleRelease
+        env:
+          APP_VERSION_NAME: ${{ steps.version.outputs.tag }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+
+      - name: Check the APK is signed with the release key
+        if: steps.version.outputs.new == 'true'
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee certs.txt
+          grep -qi "$EXPECTED_SHA256" certs.txt || { echo "::error::APK is not signed with the release key"; exit 1; }
+        env:
+          EXPECTED_SHA256: beb5226e27dab883b28c1cafde58009c57b1de6ebfff848f572d598cbce80975
+
+      - name: Name the APK
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: mv app/build/outputs/apk/release/app-release.apk "EnjoyerSAN-${TAG}.apk"
+
+      - name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          awk -v tag="## ${TAG}" '
+            index($0, tag) == 1 { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          echo "" >> release-notes.md
+          echo "Full history: [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/master/CHANGELOG.md)" >> release-notes.md
+          cat release-notes.md
+
+      - name: Create Release
+        if: steps.version.outputs.new == 'true'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: EnjoyerSAN ${{ steps.version.outputs.tag }}
+          body_path: release-notes.md
+          files: EnjoyerSAN-${{ steps.version.outputs.tag }}.apk
