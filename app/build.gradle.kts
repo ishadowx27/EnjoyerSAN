@@ -28,7 +28,7 @@ android {
                 storeFile = file(keystore)
                 storeType = "pkcs12"
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "enjoyerpxv"
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "enjoyersan"
                 keyPassword = System.getenv("SIGNING_STORE_PASSWORD")
             }
         }
