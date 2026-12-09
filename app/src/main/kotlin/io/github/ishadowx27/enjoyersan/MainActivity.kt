@@ -31,7 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ishadowx27.enjoyersan.data.GithubRelease
 import io.github.ishadowx27.enjoyersan.ui.EnjoyerTheme
-import io.github.ishadowx27.enjoyersan.ui.HomeScreen
+import io.github.ishadowx27.enjoyersan.ui.BatchDialog
+import io.github.ishadowx27.enjoyersan.ui.DetailScreen
+import io.github.ishadowx27.enjoyersan.ui.HistoryScreen
+import io.github.ishadowx27.enjoyersan.ui.MainScreen
+import io.github.ishadowx27.enjoyersan.ui.ProfileScreen
 import io.github.ishadowx27.enjoyersan.ui.HomeState
 import io.github.ishadowx27.enjoyersan.ui.LocalNav
 import io.github.ishadowx27.enjoyersan.ui.LoginScreen
@@ -96,10 +100,13 @@ private fun AppRoot() {
             val route = nav.current
             holder.SaveableStateProvider(key = "${nav.stack.size}:${route.hashCode()}") {
                 when (route) {
-                    Route.Home -> HomeScreen(home, onCheckUpdate = { checkUpdate(manual = true) })
+                    Route.Main -> MainScreen(home, onCheckUpdate = { checkUpdate(manual = true) })
                     is Route.Search -> SearchScreen(route.initial)
                     is Route.Results -> ResultsScreen(route.feed)
+                    is Route.Detail -> DetailScreen(route.feed, route.start)
                     is Route.Viewer -> ViewerScreen(route.feed, route.start)
+                    Route.Profile -> ProfileScreen(home)
+                    Route.History -> HistoryScreen()
                     Route.Settings -> SettingsScreen()
                     is Route.SettingsSection -> SettingsSectionScreen(route.section, onCheckUpdate = { checkUpdate(manual = true) })
                     Route.Login -> LoginScreen()
@@ -109,6 +116,7 @@ private fun AppRoot() {
     }
 
     dialog?.let { release -> UpdateDialog(release, onDismiss = { dialog = null }) }
+    BatchDialog()
 }
 
 @Composable

@@ -1,5 +1,32 @@
 # EnjoyerSAN changelog
 
+## v1.0.0-beta3
+
+A new look that follows EnjoyerPXV's layout, plus the rest of its features.
+
+**New layout (same places as EnjoyerPXV)**
+- **Bottom tabs:** Home, Liked, Latest, Space, and Popular at the far right. Tap the open tab again to refresh it.
+- **Your profile button** at the top-left (your initial once logged in) and **search** at the top-right.
+- **Post page:** opening a post now shows its page, not just the picture: the picture on top, then the info card with a **stats box** beside it (♥ like with its count, ↓ save), then the tags and the upload date. Swipe left and right to move between posts. Tap the picture (or ⛶) for full screen.
+- With the **left-handed layout**, the stats box moves to the left and the full-screen buttons to the bottom-left.
+
+**New features**
+- **Home leans to what you like:** it mixes posts from your starred tags and the artists, series and characters you open and like most. Until it knows your taste it shows Popular. The line at the top says which tags it picked from.
+- **Space:** a row of posts for each tag you like, plus a **Recently viewed** row. Each row loads only when you scroll to it; **See all** opens the full list.
+- **Recently viewed:** every post you open is remembered (up to 500), under Profile → Recently viewed or in Space. Sankaku doesn't share a viewing history with apps, so this list is kept on your phone.
+- **Save all:** the ⤓ button on Liked, Latest, Popular, search results and Recently viewed saves every post in the list, **into one ZIP or into your folder**. It can load the rest of the list first (up to 500). A progress pop-up shows how it's going; you can hide it and keep browsing.
+- **Translation notes:** posts with notes get a **Show translation notes** button. The notes appear as boxes on the picture; tap a box to read it.
+- **Profile page:** your account, Liked posts, Recently viewed, starred tags, blocked tags, settings and about.
+- **Copy, open or share a post's link** from the ⋮ menu on the post page. Tap the post ID to copy it.
+
+**Modern look and faster loading**
+- Rounder cards and buttons, filled round buttons, a colored tab bar, and floating rounded buttons in full screen.
+- **Lazy loading:** pictures load only as they scroll into view, with a soft shine where they're coming. Lists load page by page as you scroll. Pictures are cached (up to 512 MB) so going back is instant.
+- Picture links from Sankaku expire after a few hours. Old ones (for example in Recently viewed) now refresh by themselves, and saving retries with a fresh link.
+
+**Changes**
+- Tags show with spaces instead of underscores. "Favorite tag" is now **Star tag**.
+
 ## v1.0.0-beta2
 
 - **Fixed:** Latest, Popular and searches could stop with an "id should be quoted" error. Posts that Sankaku sends in an unusual format now load normally, and one odd post can no longer block a whole page.

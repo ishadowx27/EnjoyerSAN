@@ -184,7 +184,15 @@ fun Label(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun ResultsScreen(feed: Feed) {
-    Scaffold(topBar = { SubTopBar(feed.title) }) { pad ->
+    val nav = LocalNav.current
+    Scaffold(
+        topBar = {
+            SubTopBar(feed.title.replace('_', ' ')) {
+                IconButton(onClick = { nav.push(Route.Search(feed.tags + " ")) }) { Icon(Icons.Filled.Search, "Edit search") }
+                SaveAllButton(feed, feed.tags.ifBlank { "Latest" })
+            }
+        },
+    ) { pad ->
         FeedGrid(feed, Modifier.padding(pad))
     }
 }

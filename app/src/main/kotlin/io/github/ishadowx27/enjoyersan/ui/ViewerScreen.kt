@@ -86,11 +86,12 @@ fun ViewerScreen(feed: Feed, start: Int) {
     val left by app.prefs.leftHanded.flow.collectAsState()
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (shown.size - 1).coerceAtLeast(0))) { shown.size }
     var chrome by remember { mutableStateOf(true) }
-    var infoFor by remember { mutableStateOf<Post?>(null) }
 
     LaunchedEffect(pager.currentPage, shown.size) {
         if (pager.currentPage >= shown.size - 5) feed.loadMore()
     }
+    val current = shown.getOrNull(pager.currentPage)
+    LaunchedEffect(current?.id) { current?.let { app.library.viewed(it) } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (shown.isEmpty()) {
@@ -99,7 +100,7 @@ fun ViewerScreen(feed: Feed, start: Int) {
             HorizontalPager(state = pager, beyondViewportPageCount = 1, key = { shown.getOrNull(it)?.id ?: it }) { page ->
                 val post = shown.getOrNull(page) ?: return@HorizontalPager
                 if (post.isVideo) {
-                    VideoPage(post, active = pager.currentPage == page, onTap = { chrome = !chrome })
+                    VideoPlayerBox(post, active = pager.currentPage == page, onTap = { chrome = !chrome })
                 } else {
                     ImagePage(post, onTap = { chrome = !chrome }, onLongPress = { saver.save(post) })
                 }
@@ -122,10 +123,16 @@ fun ViewerScreen(feed: Feed, start: Int) {
             }
         }
         if (post != null) {
-            AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            AnimatedVisibility(
+                chrome,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(if (left) Alignment.BottomStart else Alignment.BottomEnd),
+            ) {
+                // A floating pill on the side of your thumb.
                 Row(
-                    Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).navigationBarsPadding().padding(8.dp),
-                    horizontalArrangement = if (left) Arrangement.Start else Arrangement.End,
+                    Modifier.navigationBarsPadding().padding(16.dp).clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val ratingLabel = when (post.rating) { "e" -> "Explicit"; "q" -> "Questionable"; else -> "Safe" }
@@ -134,27 +141,10 @@ fun ViewerScreen(feed: Feed, start: Int) {
                             ratingLabel,
                             color = RatingColors.of(post.rating),
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp),
                         )
                     }
-                    IconButton(onClick = { infoFor = post }) { Icon(Icons.Filled.Info, "Tags and info", tint = Color.White) }
-                    IconButton(onClick = {
-                        if (user == null) {
-                            toast("Log in to use favorites")
-                            nav.push(Route.Login)
-                        } else {
-                            val want = !post.isFavorited
-                            feed.replace(post.copy(isFavorited = want, favCount = post.favCount + if (want) 1 else -1))
-                            scope.launch {
-                                try {
-                                    app.api.setFavorite(post.id, want)
-                                } catch (e: Exception) {
-                                    feed.replace(post)
-                                    toast(e.message ?: "Couldn't change favorite")
-                                }
-                            }
-                        }
-                    }) {
+                    IconButton(onClick = { toggleFavorite(post, feed, nav) }) {
                         Icon(
                             if (post.isFavorited) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             "Favorite",
@@ -167,7 +157,7 @@ fun ViewerScreen(feed: Feed, start: Int) {
                             ratingLabel,
                             color = RatingColors.of(post.rating),
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp),
                         )
                     }
                 }
@@ -175,7 +165,6 @@ fun ViewerScreen(feed: Feed, start: Int) {
         }
     }
 
-    infoFor?.let { p -> InfoSheet(p, onDismiss = { infoFor = null }) }
 }
 
 @Composable
@@ -197,7 +186,7 @@ private fun ImagePage(post: Post, onTap: () -> Unit, onLongPress: () -> Unit) {
 
 @AndroidOptIn(UnstableApi::class)
 @Composable
-private fun VideoPage(post: Post, active: Boolean, onTap: () -> Unit) {
+fun VideoPlayerBox(post: Post, active: Boolean, onTap: () -> Unit) {
     val context = LocalContext.current
     val prefs = EnjoyerApp.app.prefs
     val autoplay by prefs.autoplayVideos.flow.collectAsState()
@@ -241,102 +230,3 @@ private fun VideoPage(post: Post, active: Boolean, onTap: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun InfoSheet(post: Post, onDismiss: () -> Unit) {
-    val app = EnjoyerApp.app
-    var tags by remember(post.id) { mutableStateOf(post.tags) }
-    var loading by remember(post.id) { mutableStateOf(true) }
-    LaunchedEffect(post.id) {
-        runCatching { app.api.tags(post.id) }.onSuccess { if (it.isNotEmpty()) tags = it }
-        loading = false
-    }
-    // Names that only come as plain text are listed as General.
-    val all = remember(tags, post.tagNames) {
-        val known = tags.map { it.tagName }.toSet()
-        tags + post.tagNames.filter { it !in known }.map { Tag(tagNameRaw = it) }
-    }
-    val order = listOf(1, 2, 3, 4, 5, 8, 9, 0)
-    val grouped = remember(all) { all.groupBy { it.type }.toSortedMap(compareBy<Int> { order.indexOf(it).let { i -> if (i < 0) 99 else i } }) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            val size = post.fileSize?.let { "%.1f MB".format(it / 1_048_576.0) } ?: ""
-            Text("${post.width} × ${post.height}  ${post.ext.uppercase()}  $size", style = MaterialTheme.typography.bodyMedium)
-            Text(
-                "♥ ${post.favCount}   ★ ${post.totalScore}   by ${post.author?.displayName ?: post.author?.name ?: "?"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            Text(
-                "Tap a tag to search it. Hold it to favorite or block it.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
-            )
-            if (loading) CircularProgressIndicator(Modifier.padding(8.dp).height(20.dp))
-            grouped.forEach { (_, list) ->
-                Label(list.first().typeName)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    list.forEach { TagChip(it, onDismiss) }
-                }
-            }
-            Spacer(Modifier.height(32.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TagChip(tag: Tag, closeSheet: () -> Unit) {
-    val nav = LocalNav.current
-    val prefs = EnjoyerApp.app.prefs
-    val favorites by prefs.favoriteTags.flow.collectAsState()
-    val blocked by prefs.blockedTags.flow.collectAsState()
-    var menu by remember { mutableStateOf(false) }
-    val name = tag.tagName
-    val starred = name in favorites
-    val color = when (tag.type) {
-        1 -> Color(0xFFFFB74D)
-        3 -> Color(0xFFCE93D8)
-        4 -> Color(0xFF81C784)
-        2 -> Color(0xFFF06292)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Box {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
-                onClick = {
-                    closeSheet()
-                    nav.search(name)
-                },
-                onLongClick = { menu = true },
-            ),
-        ) {
-            Text(
-                (if (starred) "★ " else "") + name,
-                color = if (name in blocked) MaterialTheme.colorScheme.outline else color,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(if (starred) "Remove from favorite tags" else "Add to favorite tags") },
-                onClick = {
-                    prefs.favoriteTags.value = if (starred) favorites - name else favorites + name
-                    menu = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(if (name in blocked) "Unblock tag" else "Block tag") },
-                onClick = {
-                    prefs.blockedTags.value = if (name in blocked) blocked - name else blocked + name
-                    menu = false
-                },
-            )
-        }
-    }
-}

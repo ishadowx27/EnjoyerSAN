@@ -115,9 +115,7 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
         val obj = el as? JsonObject ?: throw ApiException("Unexpected answer from Sankaku")
         val meta = obj["meta"]?.let { runCatching { json.decodeFromJsonElement(PostPageMeta.serializer(), it) }.getOrNull() }
             ?: PostPageMeta()
-        val data = (obj["data"] as? JsonArray).orEmpty().mapNotNull {
-            runCatching { json.decodeFromJsonElement(Post.serializer(), it) }.getOrNull()
-        }
+        val data = (obj["data"] as? JsonArray).orEmpty().mapNotNull { decodePost(it) }
         return PostPage(meta, data)
     }
 
@@ -126,8 +124,37 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
             request(url("/v2/posts", mapOf("tags" to "id_range:$id", "limit" to "1", "page" to "1"))).build()
         }
         val arr = (el as? JsonArray) ?: (el as? JsonObject)?.get("data")?.jsonArray ?: return null
-        return arr.firstOrNull()?.let { runCatching { json.decodeFromJsonElement(Post.serializer(), it) }.getOrNull() }
+        return arr.firstOrNull()?.let { decodePost(it) }
     }
+
+    /** Reads one post; null if it can't be read. */
+    fun decodePost(el: JsonElement): Post? = runCatching {
+        val post = json.decodeFromJsonElement(Post.serializer(), el)
+        val created = ((el as? JsonObject)?.get("created_at") as? JsonObject)?.get("s")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+        if (created != null) post.copy(uploaded = created) else post
+    }.getOrNull()
+
+    /** Translation notes drawn on a post's picture. */
+    suspend fun notes(postId: String): List<Note> {
+        val el = call { request(url("/posts/$postId/notes")).build() }
+        val arr = (el as? JsonArray) ?: (el as? JsonObject)?.get("data") as? JsonArray ?: return emptyList()
+        fun JsonObject.num(k: String) = this[k]?.jsonPrimitive?.contentOrNull?.toFloatOrNull()
+        return arr.mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            if (o["is_active"]?.jsonPrimitive?.contentOrNull == "false") return@mapNotNull null
+            val body = o["body"]?.jsonPrimitive?.contentOrNull?.let(::stripHtml)?.trim().orEmpty()
+            val x = o.num("x") ?: return@mapNotNull null
+            val y = o.num("y") ?: return@mapNotNull null
+            val w = o.num("width") ?: return@mapNotNull null
+            val h = o.num("height") ?: return@mapNotNull null
+            if (body.isEmpty()) null else Note(x, y, w, h, body)
+        }
+    }
+
+    private fun stripHtml(s: String) = s
+        .replace(Regex("(?i)<br\\s*/?>"), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
 
     /** All tags of a post (post lists only carry a few of them with details). */
     suspend fun tags(postId: String): List<Tag> {

@@ -28,6 +28,10 @@ data class Post(
     val tags: List<Tag> = emptyList(),
     @SerialName("tag_names") val tagNames: List<String> = emptyList(),
     @SerialName("video_duration") val videoDuration: Double? = null,
+    @SerialName("has_notes") val hasNotes: Boolean = false,
+    @SerialName("comment_count") val commentCount: Int = 0,
+    /** When the post was uploaded (seconds), read from created_at. */
+    val uploaded: Long? = null,
 ) {
     val isVideo: Boolean get() = fileType?.startsWith("video") == true
     val isGif: Boolean get() = fileType == "image/gif" || fileExt.equals("gif", ignoreCase = true)
@@ -60,8 +64,8 @@ data class Author(
     val avatar: String? = null,
 )
 
-@Serializable
-data class Timestamp(val s: Long = 0)
+/** A translation note: a box on the original picture with text in it. */
+data class Note(val x: Float, val y: Float, val w: Float, val h: Float, val body: String)
 
 @Serializable
 data class Tag(
