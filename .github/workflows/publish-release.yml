@@ -49,7 +49,9 @@ jobs:
             echo "::error::Signing key missing: add SIGNING_KEYSTORE_BASE64 and SIGNING_STORE_PASSWORD in Settings > Secrets and variables > Actions."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/enjoyer-release.p12"
+          # Pasting on a phone can add spaces or line breaks; drop them before decoding.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/enjoyer-release.p12"
+          echo "Key file size: $(stat -c %s "$RUNNER_TEMP/enjoyer-release.p12") bytes (expected 4288)"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/enjoyer-release.p12" >> "$GITHUB_ENV"
         env:
           KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
