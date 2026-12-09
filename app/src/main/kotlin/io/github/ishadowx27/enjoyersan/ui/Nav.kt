@@ -106,7 +106,7 @@ open class Feed(val tags: String, val title: String = tags.ifBlank { "Latest" })
             next = page.meta.next
             scanned += page.data.size
             if (next == null || page.data.isEmpty()) ended = true
-            val found = page.data.filter(query::matches)
+            val found = page.data.filter { query.matches(it, anchor) }
             if (found.isNotEmpty() || ended) return found
         }
         throw KeepSearching()
@@ -323,5 +323,33 @@ class RelatedFeed(private val post: Post, private val details: () -> List<io.git
         cursor = page.meta.next
         if (cursor == null || page.data.isEmpty()) ended = true
         return page.data.filter { it.id != post.id }
+    }
+}
+
+/** A post's parent (if it has one) followed by its children. */
+class FamilyFeed(private val post: Post) : Feed("", "Parent and child posts") {
+    private var cursor: String? = null
+    private var started = false
+
+    override fun reset() {
+        cursor = null
+        started = false
+    }
+
+    override suspend fun fetchNext(): List<Post> {
+        val out = mutableListOf<Post>()
+        if (!started) {
+            started = true
+            post.parentId?.let { id -> runCatching { api.post(id) }.getOrNull()?.let(out::add) }
+        }
+        if (post.hasChildren) {
+            val page = api.posts("parent:${post.id}", cursor, 30)
+            cursor = page.meta.next
+            if (cursor == null || page.data.isEmpty()) ended = true
+            out += page.data.filter { it.id != post.id }
+        } else {
+            ended = true
+        }
+        return out
     }
 }

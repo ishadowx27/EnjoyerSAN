@@ -52,12 +52,21 @@ class Query(text: String) {
     /** What is sent to Sankaku: the given tag (the rarest include) and the sorting. */
     fun serverTags(anchor: String?): String = listOfNotNull(anchor, order).joinToString(" ")
 
-    fun matches(post: Post): Boolean {
+    /**
+     * Checks a post. [anchor] is the tag Sankaku already searched for, so it isn't checked again
+     * (Sankaku also finds posts by a tag's other names, which the post's own list may not show).
+     */
+    fun matches(post: Post, anchor: String? = null): Boolean {
         val tags = post.allTagNames.toHashSet()
-        if (includes.any { it !in tags }) return false
+        if (tags.isEmpty()) return ratingAndTypeOk(post)
+        if (includes.any { it != anchor && it !in tags }) return false
         if (excludes.any { it in tags }) return false
         if (includePrefixes.any { p -> tags.none { it.startsWith(p) } }) return false
         if (excludePrefixes.any { p -> tags.any { it.startsWith(p) } }) return false
+        return ratingAndTypeOk(post)
+    }
+
+    private fun ratingAndTypeOk(post: Post): Boolean {
         if (ratings.isNotEmpty() && post.rating !in ratings) return false
         if (types.isNotEmpty()) {
             val type = when {

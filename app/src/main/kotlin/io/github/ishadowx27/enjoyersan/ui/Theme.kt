@@ -71,3 +71,24 @@ fun EnjoyerTheme(content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+/**
+ * Tag colors after Sankaku's own (artist red, copyright purple, character green, general orange…),
+ * brightened a little to read well on the dark background. Order is the site's sidebar order.
+ */
+object TagColors {
+    val order = listOf(3, 2, 4, 1, 8, 0, 5, 9)
+
+    fun of(type: Int): Color = when (type) {
+        1 -> Color(0xFFFF5A5A) // artist
+        2 -> Color(0xFFFF6E8A) // studio
+        3 -> Color(0xFFD46BD4) // copyright
+        4 -> Color(0xFF4CC94C) // character
+        5 -> Color(0xFFB39DDB) // genre
+        8 -> Color(0xFF64B5F6) // medium
+        9 -> Color(0xFFB0B0B0) // meta
+        else -> Color(0xFFFF8A3D) // general
+    }
+
+    fun rank(type: Int): Int = order.indexOf(type).let { if (it < 0) 99 else it }
+}

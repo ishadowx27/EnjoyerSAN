@@ -2,6 +2,7 @@ package io.github.ishadowx27.enjoyersan.data
 
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -50,8 +51,14 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
     }
 
     /** Sends a request; if the login expired, logs in again once and retries. */
-    private suspend fun call(build: () -> Request): JsonElement = withContext(Dispatchers.IO) {
+    /** At most a few requests at once, so pages with many rows (Space) don't get refused. */
+    private val gate = kotlinx.coroutines.sync.Semaphore(4)
+
+    private suspend fun call(build: () -> Request): JsonElement = gate.withPermit { callNow(build) }
+
+    private suspend fun callNow(build: () -> Request): JsonElement = withContext(Dispatchers.IO) {
         var retried = false
+        var busyRetries = 0
         while (true) {
             val response = http.newCall(build()).execute()
             val body = response.use { it.body?.string().orEmpty() }
@@ -64,6 +71,12 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
             } == true
             if (failed && authProblem && !retried && relogin()) {
                 retried = true
+                continue
+            }
+            if (code == 429 && busyRetries < 3) {
+                // Sankaku asks us to slow down: wait a moment and try again.
+                busyRetries++
+                kotlinx.coroutines.delay(1500L * busyRetries)
                 continue
             }
             if (code == 429) throw ApiException("Sankaku says: too many requests. Wait a little and try again.")
@@ -198,6 +211,16 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
             val b = request(url("/posts/$postId/favorite"))
             if (favorite) b.post(ByteArray(0).toRequestBody(null)) else b.delete()
             b.build()
+        }
+    }
+
+    /** Gives a post 1–5 stars on your Sankaku account. */
+    suspend fun vote(postId: String, score: Int) {
+        val body = buildJsonObject { put("score", score) }.toString()
+        call {
+            request(url("/posts/$postId/vote"))
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
         }
     }
 

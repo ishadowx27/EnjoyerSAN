@@ -29,6 +29,10 @@ data class Post(
     @SerialName("tag_names") val tagNames: List<String> = emptyList(),
     @SerialName("video_duration") val videoDuration: Double? = null,
     @SerialName("has_notes") val hasNotes: Boolean = false,
+    @SerialName("parent_id") val parentId: String? = null,
+    @SerialName("has_children") val hasChildren: Boolean = false,
+    /** Your star rating of this post on Sankaku (1–5), if you gave one. */
+    @SerialName("user_vote") val userVote: Int? = null,
     @SerialName("comment_count") val commentCount: Int = 0,
     /** When the post was uploaded (seconds), read from created_at. */
     val uploaded: Long? = null,

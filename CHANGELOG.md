@@ -1,5 +1,28 @@
 # EnjoyerSAN changelog
 
+## v1.0.0-beta5
+
+**Fixes**
+- **Space rows load again.** Each followed tag now fills its row, more posts load as you swipe a row sideways, and a row that fails shows **Try again**. EnjoyerSAN also sends at most a few requests at a time and waits and retries when Sankaku asks it to slow down.
+- Searches no longer skip posts that Sankaku found through another name of the tag you searched.
+
+**Videos only play when you tap**
+- MP4 and WebM videos show their preview with a big ▶ (and their length). Nothing plays, and no sound starts, until you tap it. Swiping to another post pauses the video.
+- GIFs and other silent animations keep playing on their own.
+
+**Stars and hearts, like on Sankaku**
+- The stats box beside a post now has **★ stars** under the ♥ heart: tap it to give the post 1–5 stars on your Sankaku account. It shows your rating, or the post's average if you haven't rated it.
+- ♥ is your Sankaku bookmark (favorite), as before.
+
+**Tags like on the website**
+- Tags use Sankaku's colors (artist red, copyright purple, character green, general orange…) and show how many posts each has.
+- Each tag is a full-width row, easy to hit.
+- The 9 biggest tags show first; **Show all tags** opens every tag, grouped by kind in the site's order (copyright, studio, character, artist, medium, general, genre, meta).
+- Tap a tag to search it; hold it to block it on the spot (Undo at the bottom).
+
+**Parent and child posts**
+- When a post has a parent or children, a folded section right below the picture shows them. Its title says what the post has: **Parent post**, **Child posts**, or **Parent and child posts**.
+
 ## v1.0.0-beta4
 
 **Tabs that each do their own job**

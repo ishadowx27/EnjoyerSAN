@@ -1,6 +1,9 @@
 package io.github.ishadowx27.enjoyersan.ui
 
 import android.view.ViewGroup
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.annotation.OptIn as AndroidOptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -187,10 +190,6 @@ private fun ImagePage(post: Post, onTap: () -> Unit, onLongPress: () -> Unit) {
 @AndroidOptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerBox(post: Post, active: Boolean, onTap: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = EnjoyerApp.app.prefs
-    val autoplay by prefs.autoplayVideos.flow.collectAsState()
-    val muted by prefs.muteVideos.flow.collectAsState()
     val url = post.fileUrl ?: post.sampleUrl
     if (url == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -198,6 +197,44 @@ fun VideoPlayerBox(post: Post, active: Boolean, onTap: () -> Unit) {
         }
         return
     }
+    // Videos (MP4, WebM) never start by themselves, since they may have sound: tap ▶ to play.
+    var started by remember(post.id) { mutableStateOf(false) }
+    if (!started) {
+        Box(
+            Modifier.fillMaxSize().clickable { started = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = post.thumbUrl(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier.size(72.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.Black.copy(alpha = 0.6f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.PlayArrow, "Play video", tint = Color.White, modifier = Modifier.size(44.dp))
+            }
+            post.videoDuration?.let { d ->
+                Text(
+                    "%d:%02d".format((d / 60).toInt(), (d % 60).toInt()),
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        return
+    }
+    PlayingVideo(url, active, onTap)
+}
+
+@AndroidOptIn(UnstableApi::class)
+@Composable
+private fun PlayingVideo(url: String, active: Boolean, onTap: () -> Unit) {
+    val context = LocalContext.current
+    val muted by EnjoyerApp.app.prefs.muteVideos.flow.collectAsState()
     val player = remember(url) {
         val source = DefaultHttpDataSource.Factory()
             .setUserAgent(SankakuApi.USER_AGENT)
@@ -211,7 +248,8 @@ fun VideoPlayerBox(post: Post, active: Boolean, onTap: () -> Unit) {
                 prepare()
             }
     }
-    LaunchedEffect(active, autoplay) { player.playWhenReady = active && autoplay }
+    // Plays after your tap; pauses when you swipe to another post.
+    LaunchedEffect(active) { player.playWhenReady = active }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
     DisposableEffect(player) { onDispose { player.release() } }
     Box(Modifier.fillMaxSize()) {
@@ -229,4 +267,3 @@ fun VideoPlayerBox(post: Post, active: Boolean, onTap: () -> Unit) {
         )
     }
 }
-

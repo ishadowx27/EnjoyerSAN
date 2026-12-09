@@ -175,7 +175,7 @@ private fun BrowsingSettings() {
     SwitchRow("Explicit", p.showExplicit)
     Label("Viewer", Modifier.padding(start = 16.dp))
     SwitchRow("Show originals in the viewer", p.originalInViewer, "Sharper but slower; off shows Sankaku's large preview")
-    SwitchRow("Play videos automatically", p.autoplayVideos)
+    Hint("Videos (MP4, WebM) only play when you tap ▶, so nothing starts with sound by surprise. GIFs and other silent animations play on their own.")
     SwitchRow("Start videos muted", p.muteVideos)
 }
 

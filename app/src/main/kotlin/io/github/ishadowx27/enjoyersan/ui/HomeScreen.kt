@@ -296,14 +296,33 @@ private fun SpaceRow(title: String, onAll: () -> Unit, onUnfollow: () -> Unit, c
 fun RowOfPosts(feed: Feed) {
     val nav = LocalNav.current
     val shown = feed.shown()
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(feed) { if (feed.posts.isEmpty() && !feed.loading) feed.loadMore() }
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (shown.isEmpty() && (feed.loading || (!feed.ended && feed.error == null))) {
+    // Load more as you swipe toward the end of the row.
+    LaunchedEffect(feed, state) {
+        androidx.compose.runtime.snapshotFlow {
+            (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 4
+        }.collect { near -> if (near && feed.posts.isNotEmpty() && feed.error == null) feed.loadMore() }
+    }
+    val err = feed.error
+    if (shown.isEmpty() && err != null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            FilledTonalButton(onClick = { feed.loadMore() }) { Text("Try again") }
+        }
+        return
+    }
+    if (shown.isEmpty() && feed.ended) {
+        Text("No posts", color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(horizontal = 16.dp))
+        return
+    }
+    LazyRow(state = state, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (shown.isEmpty()) {
             items(4) {
                 Box(Modifier.width(140.dp).height(190.dp).clip(RoundedCornerShape(14.dp)).shimmer())
             }
         }
-        itemsIndexed(shown.take(20), key = { _, p -> p.id }) { i, post ->
+        itemsIndexed(shown, key = { _, p -> p.id }) { i, post ->
             PostTile(
                 post,
                 feed,

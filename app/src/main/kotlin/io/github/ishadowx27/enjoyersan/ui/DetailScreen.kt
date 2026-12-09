@@ -38,6 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -203,6 +205,9 @@ private fun PostPage(post: Post, feed: Feed, active: Boolean, onFullscreen: () -
                 PictureWithNotes(post, feed, if (showNotes) notes.orEmpty() else emptyList(), onOpen = onFullscreen)
             }
         }
+        if (post.parentId != null || post.hasChildren) {
+            item(key = "family") { FamilySection(post) }
+        }
         item(key = "info") {
             SectionCard {
                 Row(Modifier.height(IntrinsicSize.Min)) {
@@ -226,18 +231,7 @@ private fun PostPage(post: Post, feed: Feed, active: Boolean, onFullscreen: () -
             }
         }
         item(key = "tags") {
-            SectionCard {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Tags", style = MaterialTheme.typography.titleSmall, color = Accent, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Tap to search. Hold to block (Undo at the bottom). Follow a tag from its search page.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    if (tagsLoading && tags.isEmpty()) CircularProgressIndicator(Modifier.padding(8.dp).size(20.dp))
-                    TagGroups(post, tags)
-                }
-            }
+            SectionCard { TagsCard(post, tags, tagsLoading) }
         }
         item(key = "related") { RelatedSection(post) { tags } }
         item(key = "date") {
@@ -389,6 +383,25 @@ private fun StatsBox(post: Post, feed: Feed) {
             onClick = { toggleFavorite(post, feed, nav) },
         )
         HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+        var rating by remember(post.id) { mutableStateOf(false) }
+        val mine = post.userVote?.takeIf { it in 1..5 }
+        val average = if (post.voteCount > 0) post.totalScore.toFloat() / post.voteCount else null
+        StatButton(
+            icon = if (mine != null) Icons.Filled.Star else Icons.Filled.StarBorder,
+            label = mine?.let { "You: $it" } ?: average?.let { "%.1f".format(it) } ?: "Rate",
+            tint = if (mine != null) Color(0xFFFFC400) else MaterialTheme.colorScheme.onSurface,
+            container = if (mine != null) Color(0xFFFFC400).copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+            onClick = {
+                if (EnjoyerApp.app.session.user.value == null) {
+                    toast("Log in to rate posts")
+                    nav.push(Route.Login)
+                } else {
+                    rating = true
+                }
+            },
+        )
+        if (rating) StarDialog(post, feed) { rating = false }
+        HorizontalDivider(Modifier.padding(horizontal = 12.dp))
         StatButton(
             icon = Icons.Filled.Download,
             label = "Save",
@@ -397,6 +410,53 @@ private fun StatsBox(post: Post, feed: Feed) {
             onClick = { saver.save(post) },
         )
     }
+}
+
+/** Sankaku's star rating: 1 to 5 stars, saved to your account. */
+@Composable
+private fun StarDialog(post: Post, feed: Feed, onDismiss: () -> Unit) {
+    var pick by remember { mutableStateOf(post.userVote ?: 0) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rate this post") },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (1..5).forEach { n ->
+                    IconButton(onClick = { pick = n }) {
+                        Icon(
+                            if (n <= pick) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            "$n stars",
+                            tint = Color(0xFFFFC400),
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = pick in 1..5, onClick = {
+                val old = post
+                val firstVote = post.userVote == null
+                feed.replace(
+                    post.copy(
+                        userVote = pick,
+                        voteCount = post.voteCount + if (firstVote) 1 else 0,
+                        totalScore = post.totalScore - (post.userVote ?: 0) + pick,
+                    ),
+                )
+                EnjoyerApp.app.scope.launch {
+                    try {
+                        EnjoyerApp.app.api.vote(post.id, pick)
+                    } catch (e: Exception) {
+                        feed.replace(old)
+                        toast(e.message ?: "Couldn't save your rating")
+                    }
+                }
+                onDismiss()
+            }) { Text("Rate") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -418,71 +478,149 @@ private fun StatButton(
     }
 }
 
-/** Tags grouped by kind (artist, copyright, character…). */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Tags like on Sankaku: colored by kind, with post counts. Shows the 9 biggest tags first;
+ * "Show all" opens every tag, grouped by kind in the site's order.
+ */
 @Composable
-fun TagGroups(post: Post, tags: List<Tag>, onPicked: () -> Unit = {}) {
+private fun TagsCard(post: Post, tags: List<Tag>, loading: Boolean) {
+    var expanded by remember(post.id) { mutableStateOf(false) }
     val all = remember(tags, post.tagNames) {
         val known = tags.map { it.tagName }.toSet()
-        tags + post.tagNames.filter { it !in known }.map { Tag(tagNameRaw = it) }
+        (tags + post.tagNames.filter { it !in known }.map { Tag(tagNameRaw = it) }).distinctBy { it.tagName }
     }
-    val order = listOf(1, 2, 3, 4, 5, 8, 9, 0)
+    val top = remember(all) { all.sortedByDescending { it.postCount.takeIf { c -> c > 0 } ?: it.count }.take(9) }
     val grouped = remember(all) {
-        all.groupBy { it.type }.toSortedMap(compareBy<Int> { order.indexOf(it).let { i -> if (i < 0) 99 else i } })
+        all.groupBy { it.type }.toSortedMap(compareBy<Int> { TagColors.rank(it) })
+            .mapValues { (_, l) -> l.sortedByDescending { it.postCount.takeIf { c -> c > 0 } ?: it.count } }
     }
-    grouped.forEach { (_, list) ->
+    Column(Modifier.padding(vertical = 12.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Tags",
+                style = MaterialTheme.typography.titleSmall,
+                color = Accent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${all.size}", color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelMedium)
+        }
         Text(
-            list.first().typeName,
-            style = MaterialTheme.typography.labelMedium,
+            "Tap to search · hold to block (Undo appears at the bottom)",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            list.forEach { TagChip(it, onPicked) }
+        if (loading && tags.isEmpty()) CircularProgressIndicator(Modifier.padding(16.dp).size(20.dp))
+        if (!expanded) {
+            top.forEach { TagRow(it) }
+        } else {
+            grouped.forEach { (type, list) ->
+                Text(
+                    list.first().typeName,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TagColors.of(type),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp),
+                )
+                list.forEach { TagRow(it) }
+            }
+        }
+        if (all.size > top.size) {
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(if (expanded) "Show fewer" else "Show all ${all.size} tags")
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    null,
+                    modifier = Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                )
+            }
         }
     }
 }
 
-/** Tap a tag to search it; hold it to block it on the spot (Undo appears at the bottom). */
+/** One tag as a full-width row (easy to hit): colored name on the left, post count on the right. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TagChip(tag: Tag, onPicked: () -> Unit) {
+fun TagRow(tag: Tag, onPicked: () -> Unit = {}) {
     val nav = LocalNav.current
     val snack = LocalSnack.current
     val prefs = EnjoyerApp.app.prefs
     val followed by prefs.followedTags.flow.collectAsState()
     val blocked by prefs.blockedTags.flow.collectAsState()
     val name = tag.tagName
-    val isFollowed = name in followed
     val isBlocked = name in blocked
-    val color = when (tag.type) {
-        1 -> Color(0xFFFFB74D)
-        3 -> Color(0xFFCE93D8)
-        4 -> Color(0xFF81C784)
-        2 -> Color(0xFFF06292)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Surface(
-        shape = CircleShape,
-        color = when {
-            isBlocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
-            isFollowed -> Accent.copy(alpha = 0.18f)
-            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-        },
-        modifier = Modifier.clip(CircleShape).combinedClickable(
-            onClick = {
-                onPicked()
-                nav.search(name)
-            },
-            onLongClick = { blockTagNow(name, snack) },
-        ),
+    val isFollowed = name in followed
+    val count = tag.postCount.takeIf { it > 0 } ?: tag.count
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .combinedClickable(
+                onClick = {
+                    onPicked()
+                    nav.search(name)
+                },
+                onLongClick = { blockTagNow(name, snack) },
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(TagColors.of(tag.type)))
         Text(
-            (if (isFollowed) "✓ " else "") + (if (isBlocked) "⊘ " else "") + name.replace('_', ' '),
-            color = if (isBlocked) MaterialTheme.colorScheme.outline else color,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.bodyMedium,
+            name.replace('_', ' '),
+            color = if (isBlocked) MaterialTheme.colorScheme.outline else TagColors.of(tag.type),
+            textDecoration = if (isBlocked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.weight(1f).padding(start = 10.dp),
         )
+        if (isFollowed) Text("✓ ", color = Accent)
+        if (count > 0) {
+            Text(
+                formatCount(count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+    }
+}
+
+fun formatCount(n: Int): String = when {
+    n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0)
+    n >= 10_000 -> "${n / 1000}k"
+    n >= 1_000 -> "%.1fk".format(n / 1000.0)
+    else -> "$n"
+}
+
+/**
+ * Parent and child posts, folded away below the picture. Its title says what this post has:
+ * a parent, children, or both.
+ */
+@Composable
+private fun FamilySection(post: Post) {
+    var open by remember(post.id) { mutableStateOf(false) }
+    val feed = remember(post.id) { FamilyFeed(post) }
+    val title = when {
+        post.parentId != null && post.hasChildren -> "Parent and child posts"
+        post.parentId != null -> "Parent post"
+        else -> "Child posts"
+    }
+    SectionCard {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = Accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.ExpandMore, if (open) "Close" else "Open", modifier = Modifier.graphicsLayer { rotationZ = if (open) 180f else 0f })
+            }
+            AnimatedVisibility(open) {
+                Column(Modifier.padding(bottom = 14.dp)) { RowOfPosts(feed) }
+            }
+        }
     }
 }
 
@@ -514,13 +652,6 @@ private fun RelatedSection(post: Post, tags: () -> List<Tag>) {
             AnimatedVisibility(open) {
                 Column(Modifier.padding(bottom = 14.dp)) {
                     RowOfPosts(feed)
-                    if (feed.ended && feed.posts.isEmpty() && !feed.loading) {
-                        Text(
-                            "No related posts",
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
                 }
             }
         }
