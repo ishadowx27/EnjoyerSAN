@@ -1,6 +1,7 @@
 package io.github.ishadowx27.enjoyersan.data
 
 import android.content.Context
+import io.github.ishadowx27.enjoyersan.EnjoyerApp
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +80,7 @@ class Library(context: Context) {
      * at most once a day, so Home knows your taste even on a new phone.
      */
     suspend fun learnFromLikes() {
-        val app = io.github.ishadowx27.enjoyersan.EnjoyerApp.app
+        val app = EnjoyerApp.app
         val user = app.session.user.value ?: return
         val last = runCatching { learnedFile.readText().trim().toLong() }.getOrDefault(0L)
         if (System.currentTimeMillis() - last < 24 * 3600 * 1000L && _weights.value.isNotEmpty()) return
