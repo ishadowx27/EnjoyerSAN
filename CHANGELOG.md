@@ -1,5 +1,10 @@
 # EnjoyerSAN changelog
 
+## v1.0.0-beta6
+
+- **Home** no longer shows a line of text above the posts; the posts start right at the top.
+- **More room for posts:** thinner gaps between previews and around the edges in every list.
+
 ## v1.0.0-beta5
 
 **Fixes**

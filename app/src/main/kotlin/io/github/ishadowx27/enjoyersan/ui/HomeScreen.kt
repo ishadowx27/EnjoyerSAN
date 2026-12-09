@@ -172,7 +172,7 @@ fun MainScreen(home: HomeState, onCheckUpdate: () -> Unit) {
             when (home.tab) {
                 Tab.Liked -> if (feed !is PagedFeed) LoginPrompt("Log in to your Sankaku account to see the posts you liked.") else LikedPages(feed)
                 Tab.Space -> SpaceScreen(home)
-                Tab.Home -> if (home.forYou.noInterests) NoInterests() else FeedGrid(home.forYou, header = { ForYouHeader() })
+                Tab.Home -> if (home.forYou.noInterests) NoInterests() else FeedGrid(home.forYou)
                 Tab.Latest -> {
                     val f = home.latest
                     FeedGrid(f, header = { LatestKinds(home) })
