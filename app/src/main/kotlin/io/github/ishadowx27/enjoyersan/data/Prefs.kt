@@ -64,7 +64,8 @@ class Prefs(context: Context) {
 
     // Filters
     val blockedTags = set("blocked_tags")
-    val favoriteTags = set("favorite_tags")
+    /** Tags (or whole searches) you follow; they make up Space and lead Home. */
+    val followedTags = set("favorite_tags")
     val recentSearches = str("recent_searches")
 
     // Downloads

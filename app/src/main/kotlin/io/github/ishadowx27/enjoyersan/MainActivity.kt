@@ -5,7 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.Alignment
+import io.github.ishadowx27.enjoyersan.ui.LocalSnack
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -95,7 +101,9 @@ private fun AppRoot() {
     // Back always goes to the previous page; only Home's back leaves the app.
     BackHandler(enabled = nav.stack.size > 1) { nav.back() }
 
-    CompositionLocalProvider(LocalNav provides nav) {
+    val snack = remember { SnackbarHostState() }
+    CompositionLocalProvider(LocalNav provides nav, LocalSnack provides snack) {
+      Box(Modifier.fillMaxSize()) {
         ProvideSaver {
             val route = nav.current
             holder.SaveableStateProvider(key = "${nav.stack.size}:${route.hashCode()}") {
@@ -113,6 +121,12 @@ private fun AppRoot() {
                 }
             }
         }
+        // Above the bottom tabs, so Undo is easy to reach.
+        SnackbarHost(
+            snack,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 76.dp),
+        )
+      }
     }
 
     dialog?.let { release -> UpdateDialog(release, onDismiss = { dialog = null }) }

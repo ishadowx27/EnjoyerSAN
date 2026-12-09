@@ -366,10 +366,19 @@ fun FeedGrid(
 fun FeedFooter(feed: Feed, empty: Boolean) {
     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
         when {
-            feed.loading && !empty -> CircularProgressIndicator(Modifier.size(28.dp))
+            feed.loading && !empty -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(Modifier.size(28.dp))
+                if (feed.query.needsLocalCheck && feed.scanned > 0) {
+                    Text("Looked through ${feed.scanned} posts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                }
+            }
             feed.error != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(feed.error ?: "", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
-                FilledTonalButton(onClick = { feed.loadMore() }, modifier = Modifier.padding(top = 8.dp)) { Text("Try again") }
+                val rare = feed.query.needsLocalCheck && feed.scanned > 0
+                Text(feed.error ?: "", textAlign = TextAlign.Center, color = if (rare) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error)
+                if (rare) Text("Looked through ${feed.scanned} posts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                FilledTonalButton(onClick = { feed.loadMore() }, modifier = Modifier.padding(top = 8.dp)) {
+                    Text(if (rare) "Keep searching" else "Try again")
+                }
             }
             feed.ended && empty -> Text("Nothing here", color = MaterialTheme.colorScheme.outline)
             feed.ended -> Text("That's everything", color = MaterialTheme.colorScheme.outline)
@@ -490,5 +499,42 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
         modifier.clip(CircleShape).background(color.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Short messages with an action (like Undo) at the bottom of the screen. */
+val LocalSnack = staticCompositionLocalOf<androidx.compose.material3.SnackbarHostState> { error("no snackbar") }
+
+/** Blocks a tag right away (posts with it disappear at once), with Undo. Unblocks if already blocked. */
+fun blockTagNow(name: String, snack: androidx.compose.material3.SnackbarHostState) {
+    val prefs = EnjoyerApp.app.prefs
+    val blocked = prefs.blockedTags.value
+    val wasBlocked = name in blocked
+    prefs.blockedTags.value = if (wasBlocked) blocked - name else blocked + name
+    EnjoyerApp.app.scope.launch {
+        snack.currentSnackbarData?.dismiss()
+        val result = snack.showSnackbar(
+            message = (if (wasBlocked) "Unblocked " else "Blocked ") + name.replace('_', ' '),
+            actionLabel = "Undo",
+            duration = androidx.compose.material3.SnackbarDuration.Short,
+        )
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+            val now = prefs.blockedTags.value
+            prefs.blockedTags.value = if (wasBlocked) now + name else now - name
+        }
+    }
+}
+
+/** Follow or unfollow a tag or a whole search; followed ones make up Space and lead Home. */
+fun toggleFollow(query: String, snack: androidx.compose.material3.SnackbarHostState) {
+    val prefs = EnjoyerApp.app.prefs
+    val q = query.trim().lowercase().replace(Regex("\\s+"), " ")
+    if (q.isEmpty()) return
+    val followed = prefs.followedTags.value
+    val was = q in followed
+    prefs.followedTags.value = if (was) followed - q else followed + q
+    EnjoyerApp.app.scope.launch {
+        snack.currentSnackbarData?.dismiss()
+        snack.showSnackbar((if (was) "Unfollowed " else "Following ") + q.replace('_', ' '), duration = androidx.compose.material3.SnackbarDuration.Short)
     }
 }

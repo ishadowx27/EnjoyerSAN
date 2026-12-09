@@ -1,5 +1,26 @@
 # EnjoyerSAN changelog
 
+## v1.0.0-beta4
+
+**Tabs that each do their own job**
+- **Home** is only about your interests: the tags you follow, then the artists, series and characters you like and open most. It also learns from your newest Sankaku likes, so it knows your taste right away. It never falls back to Popular any more; with no interests yet it tells you how to add some.
+- **Latest** is everything newest first, in every rating and every kind, with **All / Pictures / Videos / GIFs** chips at the top.
+- **Popular** stays Sankaku's popular list, separate from Home.
+- **Space** is now about the **tags you follow**: one row per followed tag or search. ⋮ on a row unfollows it.
+- **Liked** goes **page by page, 10 posts per page**, with **Previous** and **Next** buttons. Only the page you're on loads, and you can go as deep into your likes as you want.
+
+**Following and blocking**
+- **Follow** any tag or whole search with the **Follow** button at the top of its results. Your old starred tags became followed tags.
+- **Hold a tag to block it on the spot.** Posts with it disappear at once; **Undo** shows at the bottom for a few seconds. Hold a blocked tag (⊘) to unblock it.
+- Profile lists your followed tags; tap ✕ to unfollow.
+
+**Searches with no limit on terms**
+- Search with **as many tags as you like**. EnjoyerSAN sends only the rarest one to Sankaku and checks every other term itself on each post, so Sankaku's tag limit no longer applies. Rare combinations can take longer; the list shows how many posts it has looked through, and offers **Keep searching** after every 400.
+- `-tag` excludes, `tag*` matches any tag starting with that text, and the Rating, Kind (pictures, videos, GIFs) and Sort chips work with any number of tags.
+
+**Related posts**
+- Every post page has a **Related posts** section that folds open and closed (tap it). It shows Sankaku's recommendations for that post, or more from the same artist, character or series, and loads only when you open it.
+
 ## v1.0.0-beta3
 
 A new look that follows EnjoyerPXV's layout, plus the rest of its features.

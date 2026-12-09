@@ -21,6 +21,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
@@ -76,15 +84,21 @@ enum class Tab(val title: String, val icon: ImageVector) {
 class HomeState {
     var tab by mutableStateOf(Tab.Home)
     val forYou = ForYouFeed()
-    val latest = Feed("", "Latest")
+
+    /** Latest: everything newest first, or one kind of post. */
+    var latestKind by mutableStateOf(0)
+    val latestKinds = listOf("All" to "", "Pictures" to "type:image", "Videos" to "type:video", "GIFs" to "type:gif")
+    private val latestFeeds = HashMap<Int, Feed>()
+    val latest: Feed get() = latestFeeds.getOrPut(latestKind) { Feed(latestKinds[latestKind].second, "Latest") }
+
     val popular = Feed("order:popularity", "Popular")
     private var likedFor: String? = null
-    private var _liked: Feed? = null
+    private var _liked: PagedFeed? = null
 
-    fun liked(user: String): Feed {
+    fun liked(user: String): PagedFeed {
         if (likedFor != user || _liked == null) {
             likedFor = user
-            _liked = Feed("fav:$user", "Liked")
+            _liked = PagedFeed("fav:$user", "Liked")
         }
         return _liked!!
     }
@@ -122,7 +136,9 @@ fun MainScreen(home: HomeState, onCheckUpdate: () -> Unit) {
                     }
                     if (feed != null) {
                         IconButton(onClick = { feed.refresh() }) { Icon(Icons.Filled.Refresh, "Refresh") }
-                        if (home.tab != Tab.Home) SaveAllButton(feed, if (home.tab == Tab.Liked) "Liked" else home.tab.title)
+                        if (home.tab != Tab.Home) {
+                            SaveAllButton(feed, if (home.tab == Tab.Liked && feed is PagedFeed) "Liked page ${feed.page + 1}" else home.tab.title)
+                        }
                     } else {
                         IconButton(onClick = { home.spaceRows.values.forEach { it.refresh() } }) { Icon(Icons.Filled.Refresh, "Refresh") }
                     }
@@ -154,9 +170,14 @@ fun MainScreen(home: HomeState, onCheckUpdate: () -> Unit) {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (home.tab) {
-                Tab.Liked -> if (feed == null) LoginPrompt("Log in to your Sankaku account to see the posts you liked.") else FeedGrid(feed)
+                Tab.Liked -> if (feed !is PagedFeed) LoginPrompt("Log in to your Sankaku account to see the posts you liked.") else LikedPages(feed)
                 Tab.Space -> SpaceScreen(home)
-                else -> FeedGrid(feed!!, header = if (home.tab == Tab.Home) ({ ForYouHeader() }) else null)
+                Tab.Home -> if (home.forYou.noInterests) NoInterests() else FeedGrid(home.forYou, header = { ForYouHeader() })
+                Tab.Latest -> {
+                    val f = home.latest
+                    FeedGrid(f, header = { LatestKinds(home) })
+                }
+                Tab.Popular -> FeedGrid(home.popular)
             }
         }
     }
@@ -182,13 +203,12 @@ private fun ProfileButton(user: String?) {
 @Composable
 private fun ForYouHeader() {
     val app = EnjoyerApp.app
-    val starred by app.prefs.favoriteTags.flow.collectAsState()
+    val followed by app.prefs.followedTags.flow.collectAsState()
     val blocked by app.prefs.blockedTags.flow.collectAsState()
     val weights by app.library.weights.collectAsState()
-    val top = remember(starred, blocked, weights) { app.library.topTags(starred, blocked, 6) }
+    val top = remember(followed, blocked, weights) { app.library.topTags(followed, blocked, 8) }
     Text(
-        if (top.isEmpty()) "Popular right now. Open and like posts, or star tags, and Home will lean toward them."
-        else "Picked from: " + top.joinToString(" · ") { it.replace('_', ' ') },
+        "Your interests: " + top.joinToString(" · ") { it.replace('_', ' ') },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.outline,
         maxLines = 2,
@@ -210,42 +230,35 @@ fun LoginPrompt(text: String) {
     }
 }
 
-/**
- * Space: a row of posts for each tag you like (starred tags, then the artists, series and
- * characters you open most). Each row loads only when you scroll to it.
- */
+/** Space: a row of posts for each tag (or search) you follow. Each row loads only when you scroll to it. */
 @Composable
 private fun SpaceScreen(home: HomeState) {
     val app = EnjoyerApp.app
     val nav = LocalNav.current
-    val starred by app.prefs.favoriteTags.flow.collectAsState()
-    val blocked by app.prefs.blockedTags.flow.collectAsState()
-    val weights by app.library.weights.collectAsState()
-    val history by app.library.history.collectAsState()
-    val tags = remember(starred, blocked, weights.size) { app.library.topTags(starred, blocked, 24) }
+    val snack = LocalSnack.current
+    val followed by app.prefs.followedTags.flow.collectAsState()
+    val list = remember(followed) { followed.sorted() }
 
+    if (list.isEmpty()) {
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Filled.Star, null, tint = Accent, modifier = Modifier.size(40.dp))
+            Text(
+                "Space shows the tags you follow.\n\nSearch for a tag (or tap one on a post) and press Follow at the top of its page.",
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        return
+    }
     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (history.isNotEmpty()) {
-            item(key = "history") {
-                SpaceRow("Recently viewed", null, onAll = { nav.push(Route.History) }) {
-                    val feed = remember(history) { HistoryFeed().also { it.loadMore() } }
-                    RowOfPosts(feed)
-                }
-            }
-        }
-        if (tags.isEmpty()) {
-            item {
-                Text(
-                    "Star tags (hold a tag on a post) or open and like posts, and Space fills with rows of them.",
-                    color = MaterialTheme.colorScheme.outline,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
-                )
-            }
-        }
-        items(tags, key = { it }) { tag ->
+        items(list, key = { it }) { tag ->
             val feed = home.spaceRows.getOrPut(tag) { Feed(tag) }
-            SpaceRow(tag.replace('_', ' '), if (tag in starred) "★" else null, onAll = { nav.push(Route.Results(feed)) }) {
+            SpaceRow(tag.replace('_', ' '), onAll = { nav.push(Route.Results(feed)) }, onUnfollow = { toggleFollow(tag, snack) }) {
                 RowOfPosts(feed)
             }
         }
@@ -253,14 +266,23 @@ private fun SpaceScreen(home: HomeState) {
 }
 
 @Composable
-private fun SpaceRow(title: String, badge: String?, onAll: () -> Unit, content: @Composable () -> Unit) {
+private fun SpaceRow(title: String, onAll: () -> Unit, onUnfollow: () -> Unit, content: @Composable () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     Column {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onAll).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (badge != null) Text("$badge ", color = Accent)
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Options") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Unfollow") }, onClick = {
+                        menu = false
+                        onUnfollow()
+                    })
+                }
+            }
             TextButton(onClick = onAll) {
                 Text("See all")
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
@@ -271,12 +293,12 @@ private fun SpaceRow(title: String, badge: String?, onAll: () -> Unit, content: 
 }
 
 @Composable
-private fun RowOfPosts(feed: Feed) {
+fun RowOfPosts(feed: Feed) {
     val nav = LocalNav.current
     val shown = feed.shown()
     LaunchedEffect(feed) { if (feed.posts.isEmpty() && !feed.loading) feed.loadMore() }
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (shown.isEmpty()) {
+        if (shown.isEmpty() && (feed.loading || (!feed.ended && feed.error == null))) {
             items(4) {
                 Box(Modifier.width(140.dp).height(190.dp).clip(RoundedCornerShape(14.dp)).shimmer())
             }
@@ -288,6 +310,78 @@ private fun RowOfPosts(feed: Feed) {
                 modifier = Modifier.height(190.dp).width((190 * post.aspect).coerceIn(110f, 280f).dp),
                 fixedSize = true,
             ) { nav.push(Route.Detail(feed, i)) }
+        }
+    }
+}
+
+@Composable
+private fun NoInterests() {
+    val user by EnjoyerApp.app.session.user.collectAsState()
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Filled.Home, null, tint = Accent, modifier = Modifier.size(40.dp))
+        Text(
+            "Home shows posts about your interests.\n\nFollow tags, like posts" +
+                (if (user == null) " (log in to use your Sankaku likes)" else "") +
+                " or open posts you enjoy, then refresh.",
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun LatestKinds(home: HomeState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+        home.latestKinds.forEachIndexed { i, (label, _) ->
+            FilterChip(selected = home.latestKind == i, onClick = { home.latestKind = i }, label = { Text(label) })
+        }
+    }
+}
+
+/** Liked posts, 10 per page, with Previous / Next. Only the page you're on is loaded. */
+@Composable
+private fun LikedPages(feed: PagedFeed) {
+    LaunchedEffect(feed) { if (feed.posts.isEmpty() && !feed.busy) feed.open(0) }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            when {
+                feed.pageError != null && feed.posts.isEmpty() -> Column(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(feed.pageError ?: "", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    FilledTonalButton(onClick = { feed.reload() }, modifier = Modifier.padding(top = 8.dp)) { Text("Try again") }
+                }
+                else -> FeedGrid(feed)
+            }
+            if (feed.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+        }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(enabled = !feed.busy && feed.page > 0, onClick = { feed.open(feed.page - 1) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
+                    Text("Previous")
+                }
+                Text(
+                    "Page ${feed.page + 1}",
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(enabled = !feed.busy && feed.hasNext, onClick = { feed.open(feed.page + 1) }) {
+                    Text("Next")
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                }
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
@@ -64,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -227,7 +230,7 @@ private fun PostPage(post: Post, feed: Feed, active: Boolean, onFullscreen: () -
                 Column(Modifier.padding(16.dp)) {
                     Text("Tags", style = MaterialTheme.typography.titleSmall, color = Accent, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Tap to search. Hold to star or block.",
+                        "Tap to search. Hold to block (Undo at the bottom). Follow a tag from its search page.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.outline,
                     )
@@ -236,6 +239,7 @@ private fun PostPage(post: Post, feed: Feed, active: Boolean, onFullscreen: () -
                 }
             }
         }
+        item(key = "related") { RelatedSection(post) { tags } }
         item(key = "date") {
             SectionCard {
                 Column(Modifier.padding(16.dp)) {
@@ -439,16 +443,18 @@ fun TagGroups(post: Post, tags: List<Tag>, onPicked: () -> Unit = {}) {
     }
 }
 
+/** Tap a tag to search it; hold it to block it on the spot (Undo appears at the bottom). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TagChip(tag: Tag, onPicked: () -> Unit) {
     val nav = LocalNav.current
+    val snack = LocalSnack.current
     val prefs = EnjoyerApp.app.prefs
-    val favorites by prefs.favoriteTags.flow.collectAsState()
+    val followed by prefs.followedTags.flow.collectAsState()
     val blocked by prefs.blockedTags.flow.collectAsState()
-    var menu by remember { mutableStateOf(false) }
     val name = tag.tagName
-    val starred = name in favorites
+    val isFollowed = name in followed
+    val isBlocked = name in blocked
     val color = when (tag.type) {
         1 -> Color(0xFFFFB74D)
         3 -> Color(0xFFCE93D8)
@@ -456,40 +462,67 @@ fun TagChip(tag: Tag, onPicked: () -> Unit) {
         2 -> Color(0xFFF06292)
         else -> MaterialTheme.colorScheme.onSurface
     }
-    Box {
-        Surface(
-            shape = CircleShape,
-            color = if (starred) Accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.clip(CircleShape).combinedClickable(
-                onClick = {
-                    onPicked()
-                    nav.search(name)
-                },
-                onLongClick = { menu = true },
-            ),
-        ) {
-            Text(
-                (if (starred) "★ " else "") + name.replace('_', ' '),
-                color = if (name in blocked) MaterialTheme.colorScheme.outline else color,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(if (starred) "Unstar tag" else "Star tag (favorite)") },
-                onClick = {
-                    prefs.favoriteTags.value = if (starred) favorites - name else favorites + name
-                    menu = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(if (name in blocked) "Unblock tag" else "Block tag") },
-                onClick = {
-                    prefs.blockedTags.value = if (name in blocked) blocked - name else blocked + name
-                    menu = false
-                },
-            )
+    Surface(
+        shape = CircleShape,
+        color = when {
+            isBlocked -> MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
+            isFollowed -> Accent.copy(alpha = 0.18f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        modifier = Modifier.clip(CircleShape).combinedClickable(
+            onClick = {
+                onPicked()
+                nav.search(name)
+            },
+            onLongClick = { blockTagNow(name, snack) },
+        ),
+    ) {
+        Text(
+            (if (isFollowed) "✓ " else "") + (if (isBlocked) "⊘ " else "") + name.replace('_', ' '),
+            color = if (isBlocked) MaterialTheme.colorScheme.outline else color,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** Related posts, folded away until you open it; nothing loads until then. */
+@Composable
+private fun RelatedSection(post: Post, tags: () -> List<Tag>) {
+    var open by remember(post.id) { mutableStateOf(false) }
+    val feed = remember(post.id) { RelatedFeed(post, tags) }
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    SectionCard {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Related posts",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Accent,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    if (open) "Close" else "Open",
+                    modifier = Modifier.graphicsLayer { rotationZ = turn },
+                )
+            }
+            AnimatedVisibility(open) {
+                Column(Modifier.padding(bottom = 14.dp)) {
+                    RowOfPosts(feed)
+                    if (feed.ended && feed.posts.isEmpty() && !feed.loading) {
+                        Text(
+                            "No related posts",
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

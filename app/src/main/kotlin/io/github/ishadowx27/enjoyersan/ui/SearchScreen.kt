@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import io.github.ishadowx27.enjoyersan.data.Tag
 import kotlinx.coroutines.delay
 
 private val ratings = listOf("Any" to null, "Safe" to "rating:s", "Questionable" to "rating:q", "Explicit" to "rating:e")
+private val kinds = listOf("Any" to null, "Pictures" to "type:image", "Videos" to "type:video", "GIFs" to "type:gif")
 private val orders = listOf("Newest" to null, "Popular" to "order:popularity", "Best score" to "order:quality")
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -53,13 +56,14 @@ private val orders = listOf("Newest" to null, "Popular" to "order:popularity", "
 fun SearchScreen(initial: String) {
     val nav = LocalNav.current
     val app = EnjoyerApp.app
-    val favorites by app.prefs.favoriteTags.flow.collectAsState()
+    val favorites by app.prefs.followedTags.flow.collectAsState()
     val recentRaw by app.prefs.recentSearches.flow.collectAsState()
     val recent = remember(recentRaw) { app.prefs.recentList() }
 
     var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     var rating by remember { mutableStateOf<String?>(null) }
     var order by remember { mutableStateOf<String?>(null) }
+    var kind by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<Tag>>(emptyList()) }
     val focus = remember { FocusRequester() }
 
@@ -87,7 +91,7 @@ fun SearchScreen(initial: String) {
     }
 
     fun go(text: String = field.text) {
-        val q = listOfNotNull(text.trim().ifBlank { null }, rating, order).joinToString(" ")
+        val q = listOfNotNull(text.trim().ifBlank { null }, rating, kind, order).joinToString(" ")
         if (text.isNotBlank()) app.prefs.addRecent(text.trim())
         nav.search(q)
     }
@@ -99,7 +103,7 @@ fun SearchScreen(initial: String) {
                     value = field,
                     onValueChange = { field = it },
                     modifier = Modifier.fillMaxWidth().padding(12.dp).focusRequester(focus),
-                    placeholder = { Text("Tags, separated by spaces (-tag to exclude)") },
+                    placeholder = { Text("Any number of tags · -tag excludes · tag* matches the start") },
                     singleLine = true,
                     trailingIcon = {
                         Row {
@@ -139,6 +143,12 @@ fun SearchScreen(initial: String) {
                             FilterChip(selected = rating == value, onClick = { rating = value }, label = { Text(label) })
                         }
                     }
+                    Label("Kind")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        kinds.forEach { (label, value) ->
+                            FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(label) })
+                        }
+                    }
                     Label("Sort")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         orders.forEach { (label, value) ->
@@ -146,7 +156,7 @@ fun SearchScreen(initial: String) {
                         }
                     }
                     if (favorites.isNotEmpty()) {
-                        Label("Favorite tags")
+                        Label("Followed")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             favorites.sorted().forEach { tag ->
                                 AssistChip(
@@ -188,6 +198,17 @@ fun ResultsScreen(feed: Feed) {
     Scaffold(
         topBar = {
             SubTopBar(feed.title.replace('_', ' ')) {
+                val followed by EnjoyerApp.app.prefs.followedTags.flow.collectAsState()
+                val snack = LocalSnack.current
+                val key = feed.tags.trim().lowercase()
+                if (key.isNotEmpty()) {
+                    val on = key in followed
+                    if (on) {
+                        FilledTonalButton(onClick = { toggleFollow(key, snack) }) { Text("Following") }
+                    } else {
+                        Button(onClick = { toggleFollow(key, snack) }) { Text("Follow") }
+                    }
+                }
                 IconButton(onClick = { nav.push(Route.Search(feed.tags + " ")) }) { Icon(Icons.Filled.Search, "Edit search") }
                 SaveAllButton(feed, feed.tags.ifBlank { "Latest" })
             }

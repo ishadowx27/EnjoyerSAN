@@ -72,6 +72,29 @@ class Library(context: Context) {
 
     fun favorited(post: Post) = addWeights(post, 4f)
 
+    private val learnedFile = File(dir, "likes_learned")
+
+    /**
+     * Learns your interests from the posts you liked on Sankaku (your newest 120 likes),
+     * at most once a day, so Home knows your taste even on a new phone.
+     */
+    suspend fun learnFromLikes() {
+        val app = io.github.ishadowx27.enjoyersan.EnjoyerApp.app
+        val user = app.session.user.value ?: return
+        val last = runCatching { learnedFile.readText().trim().toLong() }.getOrDefault(0L)
+        if (System.currentTimeMillis() - last < 24 * 3600 * 1000L && _weights.value.isNotEmpty()) return
+        var next: String? = null
+        val liked = mutableListOf<Post>()
+        for (i in 0 until 3) {
+            val page = runCatching { app.api.posts("fav:$user", next, 40) }.getOrNull() ?: break
+            liked += page.data
+            next = page.meta.next ?: break
+        }
+        if (liked.isEmpty()) return
+        liked.forEach { addWeights(it, 2f) }
+        runCatching { learnedFile.writeText(System.currentTimeMillis().toString()) }
+    }
+
     /** Artist, copyright and character tags count most; a few general tags count a little. */
     private fun addWeights(post: Post, amount: Float) {
         val map = _weights.value.toMutableMap()
@@ -95,12 +118,12 @@ class Library(context: Context) {
         save(tagsFile, MapSerializer(String.serializer(), TagWeight.serializer()), map)
     }
 
-    /** Tags you like most: your starred tags first, then the most-weighted ones. */
-    fun topTags(starred: Set<String>, blocked: Set<String>, count: Int): List<String> {
+    /** Tags you like most: tags you follow first, then the most-weighted ones. */
+    fun topTags(followed: Set<String>, blocked: Set<String>, count: Int): List<String> {
         val ranked = _weights.value.entries
             .sortedByDescending { it.value.score * if (it.value.type == 0) 0.6f else 1f }
             .map { it.key }
-        return (starred.sorted() + ranked).distinct().filter { it !in blocked }.take(count)
+        return (followed.sorted() + ranked).distinct().filter { it !in blocked }.take(count)
     }
 
     companion object {

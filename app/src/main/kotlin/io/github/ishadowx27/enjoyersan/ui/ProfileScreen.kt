@@ -26,7 +26,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.InputChip
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,7 +58,8 @@ fun ProfileScreen(home: HomeState) {
     val app = EnjoyerApp.app
     val user by app.session.user.collectAsState()
     val history by app.library.history.collectAsState()
-    val starred by app.prefs.favoriteTags.flow.collectAsState()
+    val starred by app.prefs.followedTags.flow.collectAsState()
+    val snack = LocalSnack.current
     val blocked by app.prefs.blockedTags.flow.collectAsState()
 
     Scaffold(topBar = { SubTopBar("Profile") }) { pad ->
@@ -114,11 +116,11 @@ fun ProfileScreen(home: HomeState) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Star, null, tint = Accent)
-                        Text("Starred tags", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
+                        Text("Followed tags", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
                     }
                     if (starred.isEmpty()) {
                         Text(
-                            "Hold a tag on any post and choose Star. Starred tags lead Home and Space.",
+                            "Search a tag (or tap one on a post) and press Follow. Followed tags fill Space and lead Home.",
                             color = MaterialTheme.colorScheme.outline,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(top = 8.dp),
@@ -126,7 +128,14 @@ fun ProfileScreen(home: HomeState) {
                     } else {
                         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             starred.sorted().forEach { tag ->
-                                AssistChip(onClick = { nav.search(tag) }, label = { Text(tag.replace('_', ' ')) })
+                                InputChip(
+                                    selected = false,
+                                    onClick = { nav.search(tag) },
+                                    label = { Text(tag.replace('_', ' ')) },
+                                    trailingIcon = {
+                                        Icon(Icons.Filled.Close, "Unfollow", modifier = Modifier.size(18.dp).clickable { toggleFollow(tag, snack) })
+                                    },
+                                )
                             }
                         }
                     }

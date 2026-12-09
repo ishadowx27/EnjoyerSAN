@@ -181,6 +181,17 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
         return arr.mapNotNull { runCatching { json.decodeFromJsonElement(Tag.serializer(), it) }.getOrNull() }
     }
 
+    private val countCache = HashMap<String, Int>()
+
+    /** How many posts a tag has (used to pick the rarest tag of a search); null if unknown. */
+    suspend fun tagCount(name: String): Int? {
+        countCache[name]?.let { return it }
+        val hit = runCatching { suggest(name) }.getOrNull()?.firstOrNull { it.tagName == name } ?: return null
+        val n = hit.postCount.takeIf { it > 0 } ?: hit.count
+        countCache[name] = n
+        return n
+    }
+
     /** Adds or removes a favorite on your Sankaku account. */
     suspend fun setFavorite(postId: String, favorite: Boolean) {
         call {
