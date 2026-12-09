@@ -88,6 +88,15 @@ expect fun platformShareFile(fileName: String, mimeType: String, text: String)
 
 expect fun platformClearExports()
 
+/** True where EnjoyerSAN can download and install its own updates (Android). */
+expect val platformInstallsUpdates: Boolean
+
+/**
+ * Downloads the APK at [apkUrl], reporting progress from 0 to 1, then opens Android's installer.
+ * Throws with a message to show if it can't.
+ */
+expect suspend fun platformInstallUpdate(apkUrl: String, progress: (Float) -> Unit)
+
 expect fun plainTextClip(text: String): ClipEntry
 
 expect fun processMemoryBytes(): Long?

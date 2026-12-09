@@ -2,4 +2,6 @@
 <!-- Settings → Diagnostics → Export queue writes its file here and shares it (platformShareFile). Nothing else is shared. -->
 <paths>
     <cache-path name="exports" path="exports/" />
+    <!-- EnjoyerSAN's own update, handed to Android's installer (platformInstallUpdate). -->
+    <cache-path name="updates" path="updates/" />
 </paths>

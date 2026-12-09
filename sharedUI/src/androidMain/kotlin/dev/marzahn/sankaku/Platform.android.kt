@@ -141,6 +141,56 @@ actual fun platformShareFile(fileName: String, mimeType: String, text: String) {
   context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+actual val platformInstallsUpdates: Boolean = true
+
+actual suspend fun platformInstallUpdate(apkUrl: String, progress: (Float) -> Unit) {
+  val context = KoinPlatform.getKoin().get<Context>()
+  if (!context.packageManager.canRequestPackageInstalls()) {
+    context.startActivity(
+      Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+    throw IllegalStateException("Allow EnjoyerSAN to install apps, then tap Install update again")
+  }
+  val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    val out = File(dir, "EnjoyerSAN-update.apk")
+    val connection = java.net.URL(apkUrl).openConnection() as java.net.HttpURLConnection
+    try {
+      connection.instanceFollowRedirects = true
+      connection.connectTimeout = 15_000
+      connection.readTimeout = 60_000
+      connection.setRequestProperty("User-Agent", "EnjoyerSAN-updater")
+      val code = connection.responseCode
+      if (code !in 200..299) throw IllegalStateException("Download failed ($code)")
+      val total = connection.contentLengthLong
+      connection.inputStream.use { input ->
+        out.outputStream().use { output ->
+          val buffer = ByteArray(64 * 1024)
+          var done = 0L
+          while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            output.write(buffer, 0, n)
+            done += n
+            if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
+          }
+        }
+      }
+    } finally {
+      connection.disconnect()
+    }
+    out
+  }
+  val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
+  context.startActivity(
+    Intent(Intent.ACTION_VIEW)
+      .setDataAndType(uri, "application/vnd.android.package-archive")
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+  )
+}
+
 actual fun platformClearExports() {
   exportsDir().deleteRecursively()
 }

@@ -115,6 +115,10 @@ actual fun platformShareText(text: String) = Unit
 
 actual fun platformShareFile(fileName: String, mimeType: String, text: String) = Unit
 
+actual val platformInstallsUpdates: Boolean = false
+
+actual suspend fun platformInstallUpdate(apkUrl: String, progress: (Float) -> Unit) = Unit
+
 actual fun platformClearExports() = Unit
 
 actual fun processMemoryBytes(): Long? = MacMemory.physFootprint()

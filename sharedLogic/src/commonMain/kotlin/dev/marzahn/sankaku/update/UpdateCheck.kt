@@ -51,7 +51,8 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int) : Comp
   }
 }
 
-data class AvailableUpdate(val version: ReleaseVersion, val url: String)
+/** [apkUrl]: the release's APK, which EnjoyerSAN downloads and installs itself. */
+data class AvailableUpdate(val version: ReleaseVersion, val url: String, val apkUrl: String? = null)
 
 fun createGitHubClient(engine: HttpClientEngine): HttpClient = HttpClient(engine) {
   expectSuccess = false
@@ -71,6 +72,13 @@ fun createGitHubClient(engine: HttpClientEngine): HttpClient = HttpClient(engine
 private data class LatestRelease(
   @SerialName("tag_name") val tagName: String,
   @SerialName("html_url") val htmlUrl: String? = null,
+  val assets: List<ReleaseAsset> = emptyList(),
+)
+
+@Serializable
+private data class ReleaseAsset(
+  val name: String,
+  @SerialName("browser_download_url") val url: String,
 )
 
 @Serializable
@@ -79,6 +87,7 @@ private data class SavedUpdates(
   val lastCheckEpochMs: Long? = null,
   val latestVersion: String? = null,
   val latestUrl: String? = null,
+  val latestApkUrl: String? = null,
 )
 
 class UpdateCheck(
@@ -109,25 +118,34 @@ class UpdateCheck(
     }
   }
 
+  /** Asks GitHub right away (Settings → Updates → Check now). Returns false if GitHub couldn't be reached. */
+  suspend fun checkNow(): Boolean = check(force = true)
+
   suspend fun checkIfDue() {
-    if (!_enabled.value) return
+    check(force = false)
+  }
+
+  private suspend fun check(force: Boolean): Boolean {
+    if (!_enabled.value && !force) return false
     val now = clock.now()
     val last = saved.value.lastCheckEpochMs?.let(Instant::fromEpochMilliseconds)
-    if (last != null && last <= now && now - last < UPDATE_CHECK_INTERVAL) return
+    if (!force && last != null && last <= now && now - last < UPDATE_CHECK_INTERVAL) return true
     val release = try {
-      fetchLatest() ?: return
+      fetchLatest() ?: return false
     } catch (e: CancellationException) {
       throw e
     } catch (_: Exception) {
-      return
+      return false
     }
     change {
       it.copy(
         lastCheckEpochMs = now.toEpochMilliseconds(),
         latestVersion = release.update?.version?.toString(),
         latestUrl = release.update?.url,
+        latestApkUrl = release.update?.apkUrl,
       )
     }
+    return true
   }
 
   private class Answer(val update: AvailableUpdate?)
@@ -137,7 +155,8 @@ class UpdateCheck(
     return when (response.status.value) {
       200 -> {
         val body = json.decodeFromString(LatestRelease.serializer(), response.bodyAsText())
-        Answer(ReleaseVersion.parse(body.tagName)?.let { AvailableUpdate(it, releasePageUrl(body.htmlUrl)) })
+        val apk = body.assets.firstOrNull { it.name.endsWith(".apk") }?.url?.takeIf { it.startsWith("$PUBLIC_REPO_URL/releases/download/") }
+        Answer(ReleaseVersion.parse(body.tagName)?.let { AvailableUpdate(it, releasePageUrl(body.htmlUrl), apk) })
       }
       404 -> Answer(null)
       else -> null
@@ -157,7 +176,7 @@ class UpdateCheck(
   private fun availableIn(state: SavedUpdates): AvailableUpdate? {
     if (!state.enabled || current == null) return null
     val version = state.latestVersion?.let(ReleaseVersion::parse)?.takeIf { it > current } ?: return null
-    return AvailableUpdate(version, releasePageUrl(state.latestUrl))
+    return AvailableUpdate(version, releasePageUrl(state.latestUrl), state.latestApkUrl)
   }
 
   private companion object {

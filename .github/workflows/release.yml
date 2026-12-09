@@ -31,13 +31,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/setup-java@v4
-        if: steps.version.outputs.new == 'true'
         with:
           distribution: temurin
           java-version: 25
 
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.version.outputs.new == 'true'
+
+      # No new version number: just check that everything still builds (nothing is published).
+      - name: Check build (no release)
+        if: steps.version.outputs.new != 'true'
+        run: ./gradlew :androidApp:assembleDebug --no-configuration-cache --stacktrace -Pkotlin.compiler.execution.strategy=in-process
 
       # Signed with the key in the repo's secrets, so Android sees the same developer on every update.
       - name: Load signing key
