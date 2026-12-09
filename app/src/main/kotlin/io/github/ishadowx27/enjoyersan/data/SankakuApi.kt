@@ -27,6 +27,8 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
 
     val json = Json {
         ignoreUnknownKeys = true
+        // Sankaku sends some ids as numbers and others as text; accept both.
+        isLenient = true
         coerceInputValues = true
         explicitNulls = false
     }
@@ -109,7 +111,14 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
         val el = call {
             request(url("/v2/posts/keyset", mapOf("tags" to tags.trim().ifBlank { null }, "limit" to "$limit", "next" to next))).build()
         }
-        return json.decodeFromJsonElement(PostPage.serializer(), el)
+        // Read posts one by one so a single odd post can't break the whole page.
+        val obj = el as? JsonObject ?: throw ApiException("Unexpected answer from Sankaku")
+        val meta = obj["meta"]?.let { runCatching { json.decodeFromJsonElement(PostPageMeta.serializer(), it) }.getOrNull() }
+            ?: PostPageMeta()
+        val data = (obj["data"] as? JsonArray).orEmpty().mapNotNull {
+            runCatching { json.decodeFromJsonElement(Post.serializer(), it) }.getOrNull()
+        }
+        return PostPage(meta, data)
     }
 
     suspend fun post(id: String): Post? {
@@ -117,7 +126,7 @@ class SankakuApi(private val http: OkHttpClient, private val session: Session) {
             request(url("/v2/posts", mapOf("tags" to "id_range:$id", "limit" to "1", "page" to "1"))).build()
         }
         val arr = (el as? JsonArray) ?: (el as? JsonObject)?.get("data")?.jsonArray ?: return null
-        return arr.firstOrNull()?.let { json.decodeFromJsonElement(Post.serializer(), it) }
+        return arr.firstOrNull()?.let { runCatching { json.decodeFromJsonElement(Post.serializer(), it) }.getOrNull() }
     }
 
     /** All tags of a post (post lists only carry a few of them with details). */

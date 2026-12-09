@@ -1,5 +1,9 @@
 # EnjoyerSAN changelog
 
+## v1.0.0-beta2
+
+- **Fixed:** Latest, Popular and searches could stop with an "id should be quoted" error. Posts that Sankaku sends in an unusual format now load normally, and one odd post can no longer block a whole page.
+
 ## v1.0.0-beta1
 
 The first version of EnjoyerSAN, a Sankaku client for Android in the same style as EnjoyerPXV.

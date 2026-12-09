@@ -19,7 +19,6 @@ data class Post(
     @SerialName("file_size") val fileSize: Long? = null,
     @SerialName("file_ext") val fileExt: String? = null,
     @SerialName("file_type") val fileType: String? = null,
-    @SerialName("created_at") val createdAt: Timestamp? = null,
     @SerialName("is_favorited") val isFavorited: Boolean = false,
     @SerialName("fav_count") val favCount: Int = 0,
     @SerialName("total_score") val totalScore: Int = 0,
