@@ -1,0 +1,183 @@
+package dev.marzahn.sankaku.shell
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import com.google.fonts.icons.refresh as refresh_icon
+import kotlin.math.ceil
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.fonts.icons.close
+import com.google.fonts.icons.menu
+import dev.marzahn.sankaku.Navigator
+import dev.marzahn.sankaku.ui.components.UPDATE_AVAILABLE_DOT
+import dev.marzahn.sankaku.ui.components.UpdateDot
+import dev.marzahn.sankaku.update.UpdateCheck
+import dev.marzahn.sankaku.Route
+import dev.marzahn.sankaku.searchTags
+import dev.marzahn.sankaku.platformIsTouch
+import dev.marzahn.sankaku.auth.AuthSession
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import dev.marzahn.sankaku.features.grid.SearchSummary
+import dev.marzahn.sankaku.data.PrivacySettings
+import dev.marzahn.sankaku.data.TagsRepository
+import dev.marzahn.sankaku.features.grid.Rating
+import dev.marzahn.sankaku.features.grid.ratingLocked
+import dev.marzahn.sankaku.features.grid.withoutRating
+import dev.marzahn.sankaku.ui.components.BackButton
+import dev.marzahn.sankaku.ui.components.ButtonHint
+import dev.marzahn.sankaku.ui.components.Shortcuts
+import dev.marzahn.sankaku.ui.components.FullScreenSearchState
+import dev.marzahn.sankaku.ui.components.fullScreenSearchAnchor
+import dev.marzahn.sankaku.ui.components.ToggleIconButton
+import dev.marzahn.sankaku.ui.components.spatialSpec
+import org.koin.compose.koinInject
+
+@Composable
+fun TopBar(
+  current: Route?,
+  canGoBack: Boolean,
+  menuOpen: Boolean,
+  menuBadge: MenuBadge,
+  onMenu: () -> Unit,
+  onOpenSearch: () -> Unit,
+  onSearchPlaced: (Rect) -> Unit,
+  fullScreenSearch: FullScreenSearchState,
+  modifier: Modifier = Modifier,
+  beforeSearch: @Composable () -> Unit = {},
+  navigator: Navigator = koinInject(),
+  session: AuthSession = koinInject(),
+  privacy: PrivacySettings = koinInject(),
+  tagsRepository: TagsRepository = koinInject(),
+  overrides: BackOverrides = koinInject(),
+) {
+  val known by tagsRepository.known.collectAsStateWithLifecycle()
+  val signedIn by session.isSignedIn.collectAsStateWithLifecycle()
+  val searched = current?.searchTags.orEmpty()
+  val tags = withoutRating(searched)
+  val gOnly by privacy.gOnly.collectAsStateWithLifecycle()
+  val ratings = if (ratingLocked(signedIn, gOnly)) setOf(Rating.G) else Rating.inTags(searched)
+  LaunchedEffect(tags) { tagsRepository.lookUp(tags) }
+
+  Row(
+    modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    AnimatedVisibility(
+      !platformIsTouch && overrides.offersBack(canGoBack),
+      enter = expandHorizontally(spatialSpec()),
+      exit = shrinkHorizontally(spatialSpec()),
+    ) {
+      Row {
+        BackButton(onClick = { overrides.backOr(navigator::goBack) }, alsoKey = overrides.alsoKey)
+        Spacer(Modifier.width(4.dp))
+      }
+    }
+    MenuButton(open = menuOpen, badge = menuBadge, onClick = onMenu)
+    Spacer(Modifier.width(4.dp))
+    beforeSearch()
+    SearchSummary(
+      tags = tags,
+      ratings = ratings,
+      known = known,
+      me = session.signedInName(),
+      signedOut = !signedIn,
+      onOpen = onOpenSearch,
+      modifier = Modifier
+        .weight(1f)
+        .widthIn(max = 840.dp)
+        .onPlaced { onSearchPlaced(it.boundsInRoot()) }
+        .fullScreenSearchAnchor(fullScreenSearch),
+    )
+    if (!platformIsTouch) {
+      Spacer(Modifier.width(4.dp))
+      if (current is Route.Grid || current is Route.Books) RefreshButton()
+    }
+  }
+}
+
+@Composable
+private fun RefreshButton(refresh: GridRefresh = koinInject()) {
+  val running by refresh.running.collectAsStateWithLifecycle()
+  val turn = remember { Animatable(0f) }
+  LaunchedEffect(running) {
+    if (running) {
+      while (true) turn.animateTo(turn.value + 360f, tween(700, easing = LinearEasing))
+    } else {
+      turn.animateTo(ceil(turn.value / 360f) * 360f, tween(300))
+    }
+  }
+  ButtonHint(REFRESH_LABEL) {
+    IconButton(onClick = refresh::request) {
+      Icon(refresh_icon, contentDescription = REFRESH_LABEL, modifier = Modifier.graphicsLayer { rotationZ = turn.value })
+    }
+  }
+}
+
+internal val REFRESH_LABEL = "Refresh (${Shortcuts.Refresh.label})"
+
+internal fun menuHint(open: Boolean, badge: MenuBadge): String =
+  "${if (open) "Close menu" else menuDescription(badge)} (${Shortcuts.Sidebar.label})"
+
+internal fun menuDescription(badge: MenuBadge): String = when (badge) {
+  MenuBadge.Expired -> "Menu, session expired"
+  MenuBadge.Update -> "Menu, ${UPDATE_AVAILABLE_DOT.lowercase()}"
+  MenuBadge.None -> "Menu"
+}
+
+enum class MenuBadge { None, Update, Expired }
+
+@Composable
+internal fun rememberMenuBadge(sessionExpired: Boolean, updates: UpdateCheck = koinInject()): MenuBadge {
+  val update by updates.available.collectAsStateWithLifecycle()
+  return menuBadge(platformIsTouch && sessionExpired, updateAvailable = update != null)
+}
+
+internal fun menuBadge(sessionExpired: Boolean, updateAvailable: Boolean): MenuBadge = when {
+  sessionExpired -> MenuBadge.Expired
+  updateAvailable -> MenuBadge.Update
+  else -> MenuBadge.None
+}
+
+@Composable
+internal fun MenuButton(open: Boolean, badge: MenuBadge, onClick: () -> Unit) {
+  BadgedBox(
+    badge = {
+      val place = Modifier.offset(x = (-10).dp, y = 10.dp)
+      when (badge) {
+        MenuBadge.Expired -> Badge(place)
+        MenuBadge.Update -> UpdateDot(place)
+        MenuBadge.None -> Unit
+      }
+    },
+  ) {
+    ButtonHint(menuHint(open, badge)) {
+      ToggleIconButton(checked = open, onCheckedChange = { onClick() }) {
+        Icon(if (open) close else menu, contentDescription = menuDescription(badge))
+      }
+    }
+  }
+}

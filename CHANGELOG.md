@@ -1,5 +1,30 @@
 # EnjoyerSAN changelog
 
+## v2.0.0
+
+**A new, faster EnjoyerSAN.** The app is rebuilt on Tessera, an open-source Sankaku client, instead of the old code.
+It installs over the 1.0 betas and keeps the same name and icon. Your old settings, blocked tags and followed tags
+don't carry over; you'll sign in once more.
+
+What's in it now:
+- **Fast browsing and search** with tag suggestions, posts opened in tabs, and saved tabs and searches.
+- **Your Sankaku account:** sign in to bookmark (♥), rate with stars and react. Actions made while offline are sent later.
+- **Following** and **For you** feeds that remember where you stopped and mark what you haven't seen.
+- **Books** (Sankaku's pools) that remember your place and which ones you finished.
+- **Videos** with a volume setting and a cache, and a queue of posts to look at later.
+- Saving originals to Download/EnjoyerSAN.
+- **Videos (MP4, WebM) never start by themselves:** tap the big ▶ to play. Leaving a video pauses it, and it stays
+  paused when you come back. GIFs and silent animations still play on their own.
+
+**Fixed:** rating a post with stars gave "error 200". Ratings are now sent the way Sankaku expects.
+
+Still always on: questionable and explicit posts tagged as showing children (loli, shota and similar) are never
+shown, opened or saved.
+
+Coming back in the next versions: blocked tags with block-on-hold, your own save folder and Save all, rating
+ribbons and the play corner, site-style tags, the left-handed layout and in-app installing of
+updates.
+
 ## v1.0.0-beta6
 
 - **Home** no longer shows a line of text above the posts; the posts start right at the top.
