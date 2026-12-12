@@ -147,6 +147,7 @@ internal enum class SettingsSection(val title: String) {
   Privacy("Privacy"),
   Queue("Queue"),
   Grid("Grid"),
+  Blocked("Blocked tags"),
   Videos("Videos"),
   Keyboard("Keyboard"),
   Accessibility("Accessibility"),
@@ -312,6 +313,7 @@ internal fun ColumnScope.SettingsSections(
       SettingsSection.Privacy -> PrivacySettings(touch, onClearedEverything, firstSetting)
       SettingsSection.Queue -> QueueSettings()
       SettingsSection.Grid -> GridSettings(touch)
+      SettingsSection.Blocked -> BlockedTagsSettings()
       SettingsSection.Videos -> VideoSettings()
       SettingsSection.Keyboard -> KeyboardSettings()
       SettingsSection.Accessibility -> AccessibilitySettings()

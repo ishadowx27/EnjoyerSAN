@@ -15,6 +15,7 @@ import dev.marzahn.sankaku.SEEN_FILE
 import dev.marzahn.sankaku.TIPS_FILE
 import dev.marzahn.sankaku.TODAY_FILE
 import dev.marzahn.sankaku.UPDATES_FILE
+import dev.marzahn.sankaku.BLOCKED_FILE
 import dev.marzahn.sankaku.data.TextFiles
 import dev.marzahn.sankaku.tabs.FileTabStateStore
 import dev.marzahn.sankaku.tabs.TabStateStore
@@ -31,6 +32,7 @@ val storedFilesModule = module {
     GRID_FILE to "grid.json",
     CACHE_FILE to "cache.json",
     UPDATES_FILE to "updates.json",
+    BLOCKED_FILE to "blocked-tags.txt",
     TIPS_FILE to "tips.json",
     SEEN_FILE to SEEN_FILE_NAME,
     FEED_MARKS_FILE to "feed-marks.json",

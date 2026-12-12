@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.google.fonts.icons.lock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -213,6 +214,8 @@ fun SharedTransitionScope.PostGrid(
   val queueActions = LocalQueueActions.current
   val actions = koinInject<PostActions>()
   val rejected = remember { mutableStateMapOf<String, Int>() }
+  // EnjoyerSAN: posts with a tag you block disappear at once.
+  val blockedTags by dev.marzahn.sankaku.api.LocalBlocks.tags.collectAsState()
   val composedCells = remember { mutableSetOf<String>() }
   if (platformIsTouch) {
     LaunchedEffect(actions) {
@@ -232,6 +235,7 @@ fun SharedTransitionScope.PostGrid(
     LaunchedEffect(items, index) { snapshotFlow { items.peekOrNull(index) }.collect { loaded = it } }
     Snapshot.withoutReadObservation { items.getOrNull(index) }
     val post = loaded?.let { it.merge(overrides[it.id]) } ?: return@cell
+    if (!dev.marzahn.sankaku.api.LocalBlocks.allows(post, blockedTags)) return@cell
     val focus = remember { FocusRequester() }
     var ownFocus by remember { mutableStateOf(false) }
     if (index == pendingFocus) {

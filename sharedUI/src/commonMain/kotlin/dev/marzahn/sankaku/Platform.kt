@@ -53,6 +53,9 @@ val PRIVACY_FILE = named("privacyFile")
 
 val UPDATES_FILE = named("updatesFile")
 
+/** EnjoyerSAN: your blocked tags, one per line. */
+val BLOCKED_FILE = named("blockedFile")
+
 val SEEN_FILE = named("seenFile")
 
 val FEED_MARKS_FILE = named("feedMarksFile")

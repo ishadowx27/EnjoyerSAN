@@ -20,6 +20,8 @@ import dev.marzahn.sankaku.OUTBOX_FILE
 import dev.marzahn.sankaku.READING_FILE
 import dev.marzahn.sankaku.SEEN_FILE
 import dev.marzahn.sankaku.UPDATES_FILE
+import dev.marzahn.sankaku.BLOCKED_FILE
+import dev.marzahn.sankaku.api.LocalBlocks
 import dev.marzahn.sankaku.update.UpdateCheck
 import dev.marzahn.sankaku.update.createGitHubClient
 import dev.marzahn.sankaku.data.ReadingProgress
@@ -100,7 +102,10 @@ val sharedModule = module {
   }
   single<HttpClient>(MAIN_CLIENT) { createMainClient(get(), get(), get(), get(), get()) }
 
-  single { PostsApi(get(MAIN_CLIENT)) }
+  single {
+    LocalBlocks.attach(get(BLOCKED_FILE))
+    PostsApi(get(MAIN_CLIENT))
+  }
   single { UsersApi(get(MAIN_CLIENT)) }
   single { TagsApi(get(MAIN_CLIENT)) }
   single { BooksApi(get(MAIN_CLIENT)) }

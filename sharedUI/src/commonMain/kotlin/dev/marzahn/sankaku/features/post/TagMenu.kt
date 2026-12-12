@@ -1,5 +1,10 @@
 package dev.marzahn.sankaku.features.post
 
+import androidx.compose.runtime.collectAsState
+import org.koin.compose.koinInject
+import dev.marzahn.sankaku.ui.Messages
+import dev.marzahn.sankaku.ui.Message
+import dev.marzahn.sankaku.api.LocalBlocks
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +92,12 @@ internal sealed interface TagMenuEntry {
   }
 
   data object Blacklist : TagMenuEntry {
-    override val label = "Blacklist tag…"
+    override val label = "Blacklist on Sankaku account…"
+  }
+
+  /** EnjoyerSAN: block in the app (no limit, works without signing in). */
+  data class Block(val blocked: Boolean) : TagMenuEntry {
+    override val label = if (blocked) "Unblock tag" else "Block tag"
   }
 }
 
@@ -98,6 +108,7 @@ internal fun tagMenuEntries(
   following: Boolean,
   canBlacklist: Boolean = false,
   canAbout: Boolean = false,
+  blocked: Boolean? = null,
 ): List<TagMenuEntry> {
   val state = inSearch(tag, search)
   return buildList {
@@ -108,6 +119,7 @@ internal fun tagMenuEntries(
     if (canAbout) add(TagMenuEntry.About)
     add(TagMenuEntry.CopyName)
     if (canFollow) add(TagMenuEntry.Follow(following))
+    if (blocked != null) add(TagMenuEntry.Block(blocked))
     if (canBlacklist) add(TagMenuEntry.Blacklist)
   }
 }
@@ -132,9 +144,12 @@ internal fun TagMenu(
   val toggleFollow = actions.onToggleFollow
   val blacklist = actions.onBlacklist
   var confirming by remember { mutableStateOf(false) }
+  val messages = koinInject<Messages>()
+  val blockedTags by LocalBlocks.tags.collectAsState()
   val entries = tagMenuEntries(
     tag.searchName, actions.search, canFollow = toggleFollow != null && tag.id != null, following, canBlacklist = blacklist != null,
     canAbout = actions.onAbout != null,
+    blocked = LocalBlocks.normalize(tag.searchName) in blockedTags,
   )
   fun choose(entry: TagMenuEntry, newTab: Boolean) {
     when (entry) {
@@ -143,6 +158,15 @@ internal fun TagMenu(
       TagMenuEntry.CopyName -> scope.launch { clipboard.setClipEntry(plainTextClip(tag.searchName)) }
       is TagMenuEntry.Follow -> toggleFollow?.invoke(tag)
       TagMenuEntry.Blacklist -> confirming = true
+      is TagMenuEntry.Block -> {
+        val name = tag.searchName
+        val nowBlocked = LocalBlocks.toggle(name)
+        messages.show(
+          Message(if (nowBlocked) "Blocked ${tag.displayName}" else "Unblocked ${tag.displayName}", actionLabel = "Undo") {
+            LocalBlocks.toggle(name)
+          },
+        )
+      }
     }
   }
   if (confirming && blacklist != null) {
@@ -153,7 +177,7 @@ internal fun TagMenu(
     return
   }
   GroupedMenu(expanded = expanded, onDismissRequest = onDismiss) {
-    val account = entries.filter { it is TagMenuEntry.Follow || it == TagMenuEntry.Blacklist }
+    val account = entries.filter { it is TagMenuEntry.Follow || it == TagMenuEntry.Blacklist || it is TagMenuEntry.Block }
     val count = if (account.isNotEmpty()) 2 else 1
     MenuGroup(0, count) {
       entries.forEach { entry ->
@@ -164,7 +188,7 @@ internal fun TagMenu(
             onOpenInNewTab = { onDismiss(); choose(entry, newTab = true) },
           )
           TagMenuEntry.About, TagMenuEntry.CopyName -> MenuAction(text = { Text(entry.label) }, onClick = { onDismiss(); choose(entry, newTab = false) })
-          is TagMenuEntry.Follow, TagMenuEntry.Blacklist -> Unit
+          is TagMenuEntry.Follow, TagMenuEntry.Blacklist, is TagMenuEntry.Block -> Unit
         }
       }
     }
@@ -291,4 +315,5 @@ private val TagMenuEntry.icon: ImageVector
     TagMenuEntry.CopyName -> TagCopy
     is TagMenuEntry.Follow -> if (following) TagFollowed else TagFollow
     TagMenuEntry.Blacklist -> visibilityOffIcon
+    is TagMenuEntry.Block -> visibilityOffIcon
   }

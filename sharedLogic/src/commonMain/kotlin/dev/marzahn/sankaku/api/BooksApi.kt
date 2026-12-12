@@ -30,7 +30,7 @@ class BooksApi(private val client: HttpClient) {
     )
     val result: BookListResponse = client.apiRequest(HttpMethod.Get, API_BASE, "/poolseriesv2", HeaderSet.POSTS, query)
     return result.copy(
-      pools = result.pools.copy(data = result.pools.data.filter { b -> b.coverPost?.let(YouthGuard::allows) ?: true }),
+      pools = result.pools.copy(data = result.pools.data.filter { b -> b.coverPost?.let(::shown) ?: true }),
     )
   }
 
@@ -38,13 +38,13 @@ class BooksApi(private val client: HttpClient) {
     val book: BookDto = client.apiRequest(
       HttpMethod.Get, API_BASE, "/pools/$bookId", HeaderSet.POSTS, mapOf("exceptStatuses[]" to "deleted"),
     )
-    return book.copy(posts = book.posts.filter(YouthGuard::allows), coverPost = book.coverPost?.takeIf(YouthGuard::allows))
+    return book.copy(posts = book.posts.filter(::shown), coverPost = book.coverPost?.takeIf(::shown))
   }
 
   suspend fun firstPages(bookId: String, limit: Int = FIRST_PAGES): List<PostDto> {
     val query = mapOf("tags" to "pool:$bookId", "limit" to limit.toString())
     return client.apiRequest<Page<PostDto>>(HttpMethod.Get, API_BASE, "/v2/posts/keyset", HeaderSet.POSTS, query).data
-      .filter(YouthGuard::allows)
+      .filter(::shown)
   }
 
   suspend fun booksOf(postId: String): List<BookDto> =

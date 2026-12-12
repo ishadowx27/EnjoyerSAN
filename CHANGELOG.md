@@ -1,5 +1,14 @@
 # EnjoyerSAN changelog
 
+## v2.1.0
+
+- **Blocked tags, as many as you like.** Open any tag's menu and choose **Block tag**: posts with it disappear
+  everywhere at once, with **Undo**. Works without signing in and has no limit. Manage the list in
+  Settings → Blocked tags, where you can also type tags to block. (Blacklisting on your Sankaku account is still
+  there too, as **Blacklist on Sankaku account…**.)
+- **Install updates from inside the app:** Settings → Updates → **Check now**, then **Install update**. EnjoyerSAN
+  downloads the new version from its GitHub release and opens Android's installer; your data stays.
+
 ## v2.0.0
 
 **A new, faster EnjoyerSAN.** The app is rebuilt on Tessera, an open-source Sankaku client, instead of the old code.

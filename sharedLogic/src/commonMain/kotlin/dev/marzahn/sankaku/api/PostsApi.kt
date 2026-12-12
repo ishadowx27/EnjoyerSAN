@@ -26,14 +26,14 @@ class PostsApi(private val client: HttpClient) {
       next?.let { put("next", it) }
     }
     val page: Page<PostDto> = client.apiRequest(HttpMethod.Get, API_BASE, "/v2/posts/keyset", HeaderSet.POSTS, query)
-    return page.copy(data = page.data.filter(YouthGuard::allows))
+    return page.copy(data = page.data.filter(::shown))
   }
 
   suspend fun byId(id: String): PostDto = byIdOrNull(id) ?: throw ApiError.Http(404, "post not found")
 
   suspend fun full(id: String): PostDto {
     val post: PostDto = client.apiRequest(HttpMethod.Get, API_BASE, "/posts/$id", HeaderSet.POSTS)
-    if (!YouthGuard.allows(post)) throw ApiError.Http(404, "post not found")
+    if (!shown(post)) throw ApiError.Http(404, "post not found")
     return post
   }
 
@@ -44,7 +44,7 @@ class PostsApi(private val client: HttpClient) {
       "page" to "1",
     )
     val list: List<PostDto> = client.apiRequest(HttpMethod.Get, API_BASE, "/v2/posts", HeaderSet.POSTS, query)
-    return list.filter(YouthGuard::allows)
+    return list.filter(::shown)
   }
 
   suspend fun children(parentId: String, tags: List<String> = emptyList(), limit: Int = CHILDREN_LIMIT): List<PostDto> =
