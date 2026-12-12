@@ -6,6 +6,9 @@
   everywhere at once, with **Undo**. Works without signing in and has no limit. Manage the list in
   Settings → Blocked tags, where you can also type tags to block. (Blacklisting on your Sankaku account is still
   there too, as **Blacklist on Sankaku account…**.)
+- **Rating switches:** Settings → Blocked tags has a switch each for **Safe**, **Questionable** and **Explicit**
+  posts. Switch one off and its posts disappear everywhere at once; switch all three off and nothing shows at all,
+  handy when using the app around others.
 - **Install updates from inside the app:** Settings → Updates → **Check now**, then **Install update**. EnjoyerSAN
   downloads the new version from its GitHub release and opens Android's installer; your data stays.
 

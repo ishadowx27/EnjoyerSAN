@@ -216,6 +216,7 @@ fun SharedTransitionScope.PostGrid(
   val rejected = remember { mutableStateMapOf<String, Int>() }
   // EnjoyerSAN: posts with a tag you block disappear at once.
   val blockedTags by dev.marzahn.sankaku.api.LocalBlocks.tags.collectAsState()
+  val hiddenRatings by dev.marzahn.sankaku.api.LocalBlocks.hiddenRatings.collectAsState()
   val composedCells = remember { mutableSetOf<String>() }
   if (platformIsTouch) {
     LaunchedEffect(actions) {
@@ -235,7 +236,7 @@ fun SharedTransitionScope.PostGrid(
     LaunchedEffect(items, index) { snapshotFlow { items.peekOrNull(index) }.collect { loaded = it } }
     Snapshot.withoutReadObservation { items.getOrNull(index) }
     val post = loaded?.let { it.merge(overrides[it.id]) } ?: return@cell
-    if (!dev.marzahn.sankaku.api.LocalBlocks.allows(post, blockedTags)) return@cell
+    if (!dev.marzahn.sankaku.api.LocalBlocks.allows(post, blockedTags, hiddenRatings)) return@cell
     val focus = remember { FocusRequester() }
     var ownFocus by remember { mutableStateOf(false) }
     if (index == pendingFocus) {

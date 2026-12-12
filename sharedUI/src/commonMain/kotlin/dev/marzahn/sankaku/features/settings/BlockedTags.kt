@@ -37,6 +37,16 @@ internal const val BlockedTagsHelp =
 internal fun BlockedTagsSettings(file: TextFile = koinInject(BLOCKED_FILE)) {
   LocalBlocks.attach(file)
   val blocked by LocalBlocks.tags.collectAsState()
+  val hiddenRatings by LocalBlocks.hiddenRatings.collectAsState()
+  // Switch a rating off and its posts disappear everywhere (all three off: nothing shows, for privacy).
+  SwitchRow("Show safe posts", null, "s" !in hiddenRatings, { LocalBlocks.setRatingShown("s", it) })
+  SwitchRow("Show questionable posts", null, "q" !in hiddenRatings, { LocalBlocks.setRatingShown("q", it) })
+  SwitchRow(
+    "Show explicit posts",
+    "Turn these off before using the app around others. With all three off, no posts show anywhere.",
+    "e" !in hiddenRatings,
+    { LocalBlocks.setRatingShown("e", it) },
+  )
   var text by remember { mutableStateOf("") }
   fun add() {
     if (text.isNotBlank()) LocalBlocks.block(text)
