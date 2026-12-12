@@ -63,7 +63,7 @@ object LocalBlocks {
   private const val RATING_LINE = "!hide-rating:"
 
   /** Sankaku's rating letter: s (safe; older posts say g), q, e. */
-  private fun ratingOf(post: PostDto): String = when (post.rating?.lowercase()) {
+  private fun ratingOf(post: PostDto): String = when (post.rating.lowercase()) {
     "q", "questionable" -> "q"
     "e", "explicit" -> "e"
     else -> "s"
