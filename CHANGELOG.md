@@ -1,4 +1,7 @@
 # EnjoyerSAN changelog
+## v2.1.1
+
+- bugfixes
 
 ## v2.1.0
 
