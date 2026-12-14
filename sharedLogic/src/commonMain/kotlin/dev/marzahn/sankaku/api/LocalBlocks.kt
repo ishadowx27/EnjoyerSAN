@@ -80,5 +80,5 @@ object LocalBlocks {
   }
 }
 
-/** Everything EnjoyerSAN never shows: the youth filter, then your blocked tags. */
-internal fun shown(post: PostDto): Boolean = YouthGuard.allows(post) && LocalBlocks.allows(post)
+/** User-controlled filters only. */
+internal fun shown(post: PostDto): Boolean = LocalBlocks.allows(post)
